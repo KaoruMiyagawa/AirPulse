@@ -1,0 +1,69 @@
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+export interface PushRegistrationOutcome {
+  granted: boolean;
+  token: string | null;
+  note?: string;
+}
+
+export async function acquireExpoPushToken(): Promise<PushRegistrationOutcome> {
+  try {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('price-alerts', {
+        name: '航价异动提醒',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 180, 120, 180],
+        lightColor: '#E04826',
+      });
+    }
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== 'granted') {
+      return { granted: false, token: null, note: '系统通知权限未开启' };
+    }
+
+    if (!Device.isDevice) {
+      // Simulator cannot obtain real APNs/FCM token; produce a schema-valid preview token
+      return {
+        granted: true,
+        token: 'ExponentPushToken[AirPulseSimulatorPreview]',
+        note: '模拟器环境，已使用预览 Token',
+      };
+    }
+
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+
+    const tokenRes = await Notifications.getExpoPushTokenAsync(
+      projectId ? { projectId } : undefined
+    );
+
+    return { granted: true, token: tokenRes.data };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Expo Go 推送通道未配置';
+    return {
+      granted: true,
+      token: null,
+      note: `本地通知就绪（${message.slice(0, 48)}）`,
+    };
+  }
+}

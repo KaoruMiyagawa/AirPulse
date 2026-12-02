@@ -1,0 +1,284 @@
+import { addDays, AIRLINE_MAP, formatIsoDate } from '../constants/aviation';
+import {
+  Advice,
+  EnrichedWatch,
+  PriceSnapshot,
+  SearchQuery,
+  SearchResult,
+  TripOffer,
+  WatchRule,
+} from './types';
+
+const JAPAN_CODES = new Set(['TYO', 'HND', 'NRT', 'OSA', 'KIX']);
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+export function generateFallbackSearch(query: SearchQuery): SearchResult {
+  const isIntl = JAPAN_CODES.has(query.origin) || JAPAN_CODES.has(query.destination);
+  const allCodes = isIntl ? ['MU', 'CZ', 'CA', '9C', 'NH'] : ['MU', 'CZ', 'CA', '9C'];
+  const carriers =
+    query.airlines.length > 0
+      ? allCodes.filter((c) => query.airlines.includes(c))
+      : allCodes;
+
+  const baseTable: Record<string, { hour: number; base: number }> = {
+    MU: { hour: 9, base: 640 },
+    CZ: { hour: 11, base: 680 },
+    CA: { hour: 13, base: 740 },
+    '9C': { hour: 18, base: 420 },
+    NH: { hour: 10, base: 1290 },
+  };
+
+  const now = new Date();
+  const routeSeed = hashSeed(`${query.origin}-${query.destination}-${query.date}`);
+
+  const offers: TripOffer[] = carriers.map((code, idx) => {
+    const info = baseTable[code] ?? { hour: 10, base: 680 };
+    const variance = ((routeSeed + idx * 73) % 18) * 10 - 80;
+    const base = Math.max(260, info.base + (isIntl && code !== 'NH' ? 420 : 0) + variance);
+    const tax = isIntl ? 380 + ((routeSeed + idx) % 3) * 30 : 90;
+    const depMinute = ((routeSeed + idx * 17) % 12) * 5;
+    const durMins = (isIntl ? 175 : 115) + ((routeSeed + idx * 13) % 8) * 5;
+
+    const dep = new Date(`${query.date}T${String(info.hour).padStart(2, '0')}:${String(depMinute).padStart(2, '0')}:00`);
+    const arr = new Date(dep.getTime() + durMins * 60000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+
+    return {
+      transport_type: query.transport_type,
+      carrier_code: code,
+      carrier_name: AIRLINE_MAP[code]?.fullName ?? code,
+      flight_no: `${code}${510 + ((routeSeed + idx * 197) % 8200)}`,
+      depart_at: fmt(dep),
+      arrive_at: fmt(arr),
+      base_price: base,
+      tax_fee: tax,
+      total_price: base + tax,
+      currency: 'CNY',
+      source: 'demo_radar',
+      fetched_at: now.toISOString(),
+    };
+  });
+
+  offers.sort((a, b) => a.total_price - b.total_price);
+  return { offers, fetched_at: now.toISOString() };
+}
+
+export function generate30DayHistory(anchorPrice: number, seedKey: string): PriceSnapshot[] {
+  const seed = hashSeed(seedKey);
+  const now = new Date();
+  const points: PriceSnapshot[] = [];
+
+  for (let i = 29; i >= 0; i--) {
+    const day = addDays(now, -i);
+    const wave = Math.sin((i + (seed % 7)) * 0.45) * 140;
+    const micro = (((seed >> (i % 12)) + i * 37) % 9 - 4) * 22;
+    // Slight dip near the end to showcase realistic price movement
+    const trend = i < 4 ? -60 + i * 18 : 0;
+    const price = i === 0 ? anchorPrice : Math.max(320, Math.round((anchorPrice + 95 + wave + micro + trend) / 10) * 10);
+
+    points.push({
+      fetched_at: day.toISOString(),
+      total_price: price,
+      currency: 'CNY',
+      source: 'demo_history',
+    });
+  }
+  return points;
+}
+
+export function buildAdviceFromHistory(history: PriceSnapshot[], targetPrice: number | null): Advice {
+  const prices = history.map((h) => h.total_price);
+  const current = prices[prices.length - 1] ?? 1200;
+  const sorted = [...prices].sort((a, b) => a - b);
+  const low = sorted[0] ?? current;
+  const p10 = sorted[Math.max(0, Math.floor(sorted.length * 0.1))] ?? low;
+  const belowCount = prices.filter((p) => p < current).length;
+  const percentile = Math.round((belowCount / Math.max(1, prices.length)) * 100);
+  const prev = prices[prices.length - 2] ?? current;
+  const dropPercent = prev > 0 ? Number((((prev - current) / prev) * 100).toFixed(1)) : 0;
+
+  const reasons: Advice['pattern']['reasons'] = [];
+  if (targetPrice !== null && current <= targetPrice) reasons.push('target_price');
+  if (current <= p10) reasons.push('unusually_low');
+
+  let advice: string;
+  if (targetPrice !== null && current <= targetPrice) {
+    advice = `已击穿目标价 ¥${targetPrice}，处于近 30 天前 ${Math.max(1, percentile)}% 低位，建议立即锁定舱位。`;
+  } else if (current <= p10) {
+    advice = `当前含税价处于近 30 天低谷（前 10% 分位），周中放舱窗口通常仅维持 6-12 小时，建议果断出手。`;
+  } else if (percentile <= 35) {
+    advice = `价格低于近 30 天均值，距历史低点差 ¥${current - low}，可再蹲守 1-2 个扫描周期观察周二凌晨调价。`;
+  } else {
+    advice = `当前处于近 30 天中高位（第 ${percentile}% 分位），建议继续蹲守，预计出发前 14 天仍有回落空间。`;
+  }
+
+  return {
+    pattern: {
+      current_total_price: current,
+      historical_low: low,
+      prior_30d_samples: history.length,
+      prior_30d_p10: p10,
+      percentile_30d: percentile,
+      drop_percent: dropPercent,
+      reasons,
+    },
+    advice,
+  };
+}
+
+export function createInitialDemoWatches(): EnrichedWatch[] {
+  const nextWeek = formatIsoDate(addDays(new Date(), 9));
+  const twoWeeks = formatIsoDate(addDays(new Date(), 16));
+  const threeWeeks = formatIsoDate(addDays(new Date(), 23));
+
+  const specs: Array<{
+    id: string;
+    origin: string;
+    destination: string;
+    date: string;
+    airlines: string[];
+    target: number;
+    current: number;
+    prev: number;
+  }> = [
+    {
+      id: 'demo-pvg-nrt',
+      origin: 'PVG',
+      destination: 'NRT',
+      date: nextWeek,
+      airlines: ['MU', 'NH'],
+      target: 1850,
+      current: 1790,
+      prev: 1960,
+    },
+    {
+      id: 'demo-sha-pek',
+      origin: 'SHA',
+      destination: 'PEK',
+      date: twoWeeks,
+      airlines: ['MU', 'CA'],
+      target: 780,
+      current: 830,
+      prev: 790,
+    },
+    {
+      id: 'demo-can-kix',
+      origin: 'CAN',
+      destination: 'KIX',
+      date: threeWeeks,
+      airlines: ['CZ', '9C'],
+      target: 1500,
+      current: 1540,
+      prev: 1620,
+    },
+  ];
+
+  return specs.map((s) => {
+    const history = generate30DayHistory(s.current, s.id);
+    if (history.length >= 2) {
+      history[history.length - 2] = { ...history[history.length - 2], total_price: s.prev };
+    }
+    return {
+      id: s.id,
+      query: {
+        transport_type: 'flight',
+        origin: s.origin,
+        destination: s.destination,
+        date: s.date,
+        airlines: s.airlines,
+      },
+      target_price: s.target,
+      active: true,
+      currentPrice: s.current,
+      previousPrice: s.prev,
+      history,
+      advice: buildAdviceFromHistory(history, s.target),
+      lastScannedAt: new Date().toISOString(),
+    };
+  });
+}
+
+const CITY_CODE_DICT: Array<[RegExp, string]> = [
+  [/上海|浦东/, 'PVG'],
+  [/虹桥/, 'SHA'],
+  [/东京|成田/, 'NRT'],
+  [/羽田/, 'HND'],
+  [/大阪|关西/, 'KIX'],
+  [/北京|首都/, 'PEK'],
+  [/大兴/, 'PKX'],
+  [/广州|白云/, 'CAN'],
+  [/深圳/, 'SZX'],
+  [/成都/, 'CTU'],
+  [/杭州/, 'HGH'],
+  [/香港/, 'HKG'],
+];
+
+const AIRLINE_DICT: Array<[RegExp, string]> = [
+  [/东航|东方航空|\bMU\b/i, 'MU'],
+  [/南航|南方航空|\bCZ\b/i, 'CZ'],
+  [/国航|国际航空|\bCA\b/i, 'CA'],
+  [/春秋|\b9C\b/i, '9C'],
+  [/ANA|全日空|\bNH\b/i, 'NH'],
+];
+
+export function fallbackParsePrompt(prompt: string): WatchRule {
+  const foundAirports: Array<{ index: number; code: string }> = [];
+  for (const [regex, code] of CITY_CODE_DICT) {
+    const match = prompt.match(regex);
+    if (match && match.index !== undefined && !foundAirports.some((f) => f.code === code)) {
+      foundAirports.push({ index: match.index, code });
+    }
+  }
+  foundAirports.sort((a, b) => a.index - b.index);
+
+  const origin = foundAirports[0]?.code ?? 'PVG';
+  const destination = foundAirports[1]?.code ?? (origin === 'NRT' ? 'PVG' : 'NRT');
+
+  const airlines: string[] = [];
+  for (const [regex, code] of AIRLINE_DICT) {
+    if (regex.test(prompt)) airlines.push(code);
+  }
+
+  const priceMatch = prompt.match(/(\d{3,5})\s*(?:元|块|内|以内|以下)?/);
+  const targetPrice = priceMatch ? Number(priceMatch[1]) : 1800;
+
+  let targetDate = addDays(new Date(), 7);
+  if (/下周五/.test(prompt)) {
+    const today = new Date();
+    const diff = ((5 - today.getDay() + 7) % 7) + 7;
+    targetDate = addDays(today, diff);
+  } else if (/明天/.test(prompt)) {
+    targetDate = addDays(new Date(), 1);
+  } else if (/后天/.test(prompt)) {
+    targetDate = addDays(new Date(), 2);
+  } else {
+    const mdMatch = prompt.match(/(\d{1,2})[月/-](\d{1,2})/);
+    if (mdMatch) {
+      const now = new Date();
+      targetDate = new Date(now.getFullYear(), Number(mdMatch[1]) - 1, Number(mdMatch[2]));
+      if (targetDate < now) targetDate.setFullYear(now.getFullYear() + 1);
+    }
+  }
+
+  return {
+    query: {
+      transport_type: 'flight',
+      origin,
+      destination,
+      date: formatIsoDate(targetDate),
+      airlines,
+    },
+    target_price: targetPrice,
+    active: true,
+  };
+}
