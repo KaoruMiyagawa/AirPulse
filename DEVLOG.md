@@ -1,0 +1,34 @@
+# AirPulse 多 AI 协作日志 · Build Devlog
+
+## Stage 0 · 需求拆解与设计定型
+
+- 将 MVP 划分为机票比价、定时蹲守和移动交互三条主线。报价排序和告警采用同一含税总价，后端保留其他交通方式的 Provider 接口。
+- 以 30 分钟共享缓存减少重复查询与配额消耗。价格判断交由 0 Token 规则引擎，模型调用集中在自然语言解析和购票建议两个入口。后端通过显式的 Mock／Live 配置选择数据源。
+- 交互围绕 RADAR、BOARDING、SETTINGS 三页组织。选航司、拉动雷达、扫过票价和管理监控分别借用胶囊、雷达、翻牌和登机牌的反馈，并配套纸白和驾驶舱暗黑主题。
+
+## Stage 1 [Codex] · FastAPI 后端
+
+| 模块 | 实现 |
+| --- | --- |
+| `models.py`、`providers/` | 统一 `TripOffer`，实现 Mock 和两个聚合适配器。注册层并发检索、航司过滤、航班去重并按含税总价排列。 |
+| `cache.py`、`store.py` | SQLite 保存 30 分钟共享报价、监控、设备 Token 与价格快照。并发查询复用同一报价，采集时间相同的快照去重。 |
+| `scheduler.py`、`analyzer.py`、`push.py` | APScheduler 每 30 分钟扫描活跃监控。计算历史最低价、近 30 天低位分位和环比跌幅，按目标价和低位规则调用 Expo Push。 |
+| `agent.py`、`main.py` | 以 OpenAI 兼容接口解析监控意图和生成建议，提供搜索、监控 CRUD、手动扫描、历史和推送注册接口。 |
+
+验证记录包括 **13 个 pytest 全部通过**，覆盖并发缓存、含税总价排序、Mock 与 Live 请求映射、调度、推送重试、设备隔离和 Agent。Uvicorn 本地 HTTP 冒烟测试通过，上海浦东到东京成田的演示查询返回 5 条报价，手动扫描写入 1 条快照。第三方请求使用 `httpx.MockTransport` 验证，真实上游和真机送达留在后续阶段。
+
+## Stage 2 [Antigravity] · Expo 客户端与接口联调
+
+| 页面 | 核心交互与组件 |
+| --- | --- |
+| RADAR | `RouteStripCard` 路线编辑、`AirlineCapsules` 航司磁吸筛选、`RadarScanner` 下拉扫描、`OfferCard` 与 `RollingPrice` 含税价格翻牌、`AgentCapsule` 自然语言入口。 |
+| BOARDING | `BoardingPassCard` 右滑重扫、左滑暂停或撕票，`PriceHeartbeatChart` 滑动查看价格点和刻度触感。 |
+| SETTINGS | 后端地址与测速、纸白／暗黑主题、航司偏好、通知权限与 Expo Token、BYOK 密钥设置。 |
+
+联调统一了报价、监控和快照字段，客户端将 API 的十进制金额字符串转换为显示值。初次启动生成并持久化设备 UUIDv4，通过 `X-Device-Id` 传给后端。Agent 密钥保存在设备 SecureStore，随解析和建议请求通过 `X-LLM-API-Key` 发送。前端根据 `/health` 的连接结果切换 `LIVE`／`DEMO` 状态。
+
+发布前的干净安装复核发现 `react-dom` 与 React 的 peer dependency 冲突，按 Expo SDK 58 将两者对齐到 `19.3.0`。随后在干净目录内通过 `npm ci` 和 `npx tsc --noEmit`，并用 `npx expo export --platform ios` 由 Metro 打包 1,911 个模块并导出 iOS Hermes bundle。Metro 记录覆盖 JavaScript 与资源打包，原生签名和推送送达留在后续阶段。
+
+## 后续提交规范 · Commit Convention
+
+后续实现按 AI 分工拆成独立提交，在提交说明前加 `[Codex]` 或 `[Antigravity]`，例如 `feat(backend): [Codex] add a flight provider`。每次迭代同步追加到本日志，记录变更范围、实际验证结果和待验证事项。涉及接口变更时，分别提交服务端与客户端实现，并记录双方采用的字段、请求头及错误语义。

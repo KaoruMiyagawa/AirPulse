@@ -1,0 +1,29 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.mobileprovision
+
+# Python dependencies, caches, and local databases
+/.backend-deps/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/backend/*.db
+/backend/*.db-*
+/backend/*.sqlite*
+
+# Local mobile artifacts and editor settings
+/mobile/node_modules/
+/mobile/.expo/
+/mobile/dist/
+/mobile/.DS_Store
+/mobile/.claude/
+.DS_Store
+Thumbs.db
