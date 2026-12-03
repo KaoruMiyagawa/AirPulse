@@ -1,4 +1,5 @@
 import { addDays, AIRLINE_MAP, formatIsoDate } from '../constants/aviation';
+import { RAIL_STATION_MAP, TRAIN_TYPE_MAP } from '../constants/rail';
 import {
   Advice,
   EnrichedWatch,
@@ -11,6 +12,18 @@ import {
 
 const INTL_CODES = new Set(['TYO', 'HND', 'NRT', 'OSA', 'KIX', 'HKG', 'SIN', 'ICN']);
 
+const RAIL_CORRIDORS: Record<string, { fare: number; mins: number; hasC: boolean }> = {
+  'BJS-SHA': { fare: 553, mins: 268, hasC: false },
+  'HGH-SHA': { fare: 73, mins: 48, hasC: true },
+  'NKG-SHA': { fare: 139, mins: 72, hasC: true },
+  'CAN-SZX': { fare: 79, mins: 34, hasC: true },
+  'BJS-TSN': { fare: 55, mins: 30, hasC: true },
+  'CKG-CTU': { fare: 154, mins: 78, hasC: true },
+  'SHA-WUH': { fare: 336, mins: 235, hasC: false },
+  'BJS-XIY': { fare: 515, mins: 265, hasC: false },
+  'CAN-CSX': { fare: 314, mins: 145, hasC: false },
+};
+
 function hashSeed(input: string): number {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -20,7 +33,67 @@ function hashSeed(input: string): number {
   return Math.abs(h);
 }
 
+function generateFallbackTrainSearch(query: SearchQuery): SearchResult {
+  const now = new Date();
+  if (!RAIL_STATION_MAP[query.origin] || !RAIL_STATION_MAP[query.destination]) {
+    return { offers: [], fetched_at: now.toISOString() };
+  }
+
+  const pairKey = [query.origin, query.destination].sort().join('-');
+  const corridor = RAIL_CORRIDORS[pairKey];
+  const allCodes = corridor?.hasC ? ['G0', 'C0', 'D0', 'Z0', 'K0'] : ['G0', 'D0', 'Z0', 'K0'];
+  const types =
+    query.airlines.length > 0
+      ? allCodes.filter((c) => query.airlines.includes(c))
+      : allCodes;
+
+  const routeSeed = hashSeed(`train-${query.origin}-${query.destination}-${query.date}`);
+  const hourMap: Record<string, number> = { G0: 8, C0: 10, D0: 11, Z0: 19, K0: 21 };
+  const fareScale: Record<string, number> = { G0: 1.0, C0: 0.92, D0: 0.68, Z0: 0.56, K0: 0.36 };
+  const timeScale: Record<string, number> = { G0: 1.0, C0: 1.08, D0: 1.45, Z0: 2.35, K0: 2.85 };
+
+  const offers: TripOffer[] = types.map((code, idx) => {
+    const info = TRAIN_TYPE_MAP[code];
+    const baseHsr = corridor?.fare ?? 420 + (routeSeed % 120);
+    const baseMins = corridor?.mins ?? 210 + (routeSeed % 90);
+    const jitter = ((routeSeed + idx * 31) % 7) * 5 - 15;
+    const total = Math.max(35, Math.round(baseHsr * (fareScale[code] ?? 1)) + jitter);
+    const durMins = Math.max(25, Math.round(baseMins * (timeScale[code] ?? 1)));
+    const depHour = hourMap[code] ?? 9;
+    const depMin = ((routeSeed + idx * 13) % 12) * 5;
+
+    const dep = new Date(
+      `${query.date}T${String(depHour).padStart(2, '0')}:${String(depMin).padStart(2, '0')}:00`
+    );
+    const arr = new Date(dep.getTime() + durMins * 60000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+
+    return {
+      transport_type: 'train',
+      carrier_code: code,
+      carrier_name: info?.fullName ?? '高铁',
+      flight_no: `${info?.prefix ?? 'G'}${12 + ((routeSeed + idx * 89) % 880)}`,
+      depart_at: fmt(dep),
+      arrive_at: fmt(arr),
+      base_price: total,
+      tax_fee: 0,
+      total_price: total,
+      currency: 'CNY',
+      source: 'demo_train',
+      fetched_at: now.toISOString(),
+    };
+  });
+
+  offers.sort((a, b) => a.total_price - b.total_price);
+  return { offers, fetched_at: now.toISOString() };
+}
+
 export function generateFallbackSearch(query: SearchQuery): SearchResult {
+  if (query.transport_type === 'train') {
+    return generateFallbackTrainSearch(query);
+  }
   const isIntl = INTL_CODES.has(query.origin) || INTL_CODES.has(query.destination);
   const allCodes = isIntl
     ? ['MU', 'CZ', 'CA', 'HO', 'NH', 'JL', 'CX', 'SQ', 'KE', '9C', 'MM']
@@ -256,6 +329,7 @@ const AIRLINE_DICT: [RegExp, string][] = [
 ];
 
 export function fallbackParsePrompt(prompt: string): WatchRule {
+  const isTrain = /高铁|动车|火车|复兴号|城际|12306|铁路/.test(prompt);
   const foundAirports: { index: number; code: string }[] = [];
   for (const [regex, code] of CITY_CODE_DICT) {
     const match = prompt.match(regex);
@@ -265,16 +339,25 @@ export function fallbackParsePrompt(prompt: string): WatchRule {
   }
   foundAirports.sort((a, b) => a.index - b.index);
 
-  const origin = foundAirports[0]?.code ?? 'PVG';
-  const destination = foundAirports[1]?.code ?? (origin === 'NRT' ? 'PVG' : 'NRT');
+  const origin = foundAirports[0]?.code ?? (isTrain ? 'SHA' : 'PVG');
+  const destination =
+    foundAirports[1]?.code ?? (isTrain ? (origin === 'BJS' ? 'SHA' : 'BJS') : origin === 'NRT' ? 'PVG' : 'NRT');
 
   const airlines: string[] = [];
-  for (const [regex, code] of AIRLINE_DICT) {
-    if (regex.test(prompt)) airlines.push(code);
+  if (isTrain) {
+    if (/复兴号|高铁/.test(prompt)) airlines.push('G0');
+    if (/动车/.test(prompt)) airlines.push('D0');
+    if (/城际/.test(prompt)) airlines.push('C0');
+    if (/直达|特快/.test(prompt)) airlines.push('Z0');
+    if (/普快/.test(prompt)) airlines.push('K0');
+  } else {
+    for (const [regex, code] of AIRLINE_DICT) {
+      if (regex.test(prompt)) airlines.push(code);
+    }
   }
 
-  const priceMatch = prompt.match(/(\d{3,5})\s*(?:元|块|内|以内|以下)?/);
-  const targetPrice = priceMatch ? Number(priceMatch[1]) : 1800;
+  const priceMatch = prompt.match(/(\d{2,5})\s*(?:元|块|内|以内|以下)?/);
+  const targetPrice = priceMatch ? Number(priceMatch[1]) : isTrain ? 550 : 1800;
 
   let targetDate = addDays(new Date(), 7);
   if (/下周五/.test(prompt)) {
@@ -296,7 +379,7 @@ export function fallbackParsePrompt(prompt: string): WatchRule {
 
   return {
     query: {
-      transport_type: 'flight',
+      transport_type: isTrain ? 'train' : 'flight',
       origin,
       destination,
       date: formatIsoDate(targetDate),

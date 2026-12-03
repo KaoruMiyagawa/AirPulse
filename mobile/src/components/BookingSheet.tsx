@@ -2,12 +2,15 @@ import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { TransportType } from '../api/types';
 import { buildBookingChannels, formatShortDate } from '../constants/aviation';
+import { buildTrainBookingChannels } from '../constants/rail';
 import { useTheme } from '../theme/ThemeProvider';
 import { tabularNums } from '../theme/tokens';
 import { SpringSheet } from './SpringSheet';
 
 export interface BookingTarget {
+  transportType?: TransportType;
   origin: string;
   destination: string;
   date: string;
@@ -23,8 +26,11 @@ interface BookingSheetProps {
 
 export function BookingSheet({ target, onClose }: BookingSheetProps) {
   const { palette } = useTheme();
+  const isTrain = target?.transportType === 'train';
   const channels = target
-    ? buildBookingChannels(target.origin, target.destination, target.date, target.carrierCode)
+    ? isTrain
+      ? buildTrainBookingChannels(target.origin, target.destination, target.date, target.flightNo)
+      : buildBookingChannels(target.origin, target.destination, target.date, target.carrierCode)
     : [];
 
   const handleOpen = async (url: string) => {

@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { TripOffer } from '../api/types';
+import { TransportType, TripOffer } from '../api/types';
 import {
   addDays,
   AIRLINE_MAP,
@@ -16,12 +16,19 @@ import {
   getAirportCity,
   parseIsoDate,
 } from '../constants/aviation';
+import {
+  getRailCity,
+  getRailStationName,
+  RAIL_STATIONS,
+  TRAIN_TYPE_MAP,
+} from '../constants/rail';
 import { useTheme } from '../theme/ThemeProvider';
 import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
 import { RollingPrice } from './RollingPrice';
 import { SpringSheet } from './SpringSheet';
 
 interface RouteStripCardProps {
+  transportType: TransportType;
   origin: string;
   destination: string;
   date: string;
@@ -40,6 +47,7 @@ interface RouteStripCardProps {
 }
 
 export function RouteStripCard({
+  transportType,
   origin,
   destination,
   date,
@@ -59,6 +67,7 @@ export function RouteStripCard({
   const { palette } = useTheme();
   const [pickerTarget, setPickerTarget] = useState<'origin' | 'destination' | 'date' | 'returnDate' | null>(null);
   const rotation = useSharedValue(0);
+  const isTrain = transportType === 'train';
 
   const swapAnimStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
@@ -77,10 +86,16 @@ export function RouteStripCard({
     formatIsoDate(addDays(parseIsoDate(date), idx + 1))
   );
 
-  const originAirport = AIRPORT_MAP[origin]?.airport ?? '';
-  const destAirport = AIRPORT_MAP[destination]?.airport ?? '';
-  const lowestAirline = lowestOffer
-    ? AIRLINE_MAP[lowestOffer.carrier_code]?.shortName ?? lowestOffer.carrier_name
+  const originSub = isTrain
+    ? `${getRailCity(origin)} ${getRailStationName(origin)}`
+    : `${getAirportCity(origin)} ${AIRPORT_MAP[origin]?.airport ?? ''}`;
+  const destSub = isTrain
+    ? `${getRailCity(destination)} ${getRailStationName(destination)}`
+    : `${getAirportCity(destination)} ${AIRPORT_MAP[destination]?.airport ?? ''}`;
+  const lowestCarrier = lowestOffer
+    ? isTrain
+      ? TRAIN_TYPE_MAP[lowestOffer.carrier_code]?.shortName ?? lowestOffer.carrier_name
+      : AIRLINE_MAP[lowestOffer.carrier_code]?.shortName ?? lowestOffer.carrier_name
     : null;
 
   return (
@@ -180,23 +195,25 @@ export function RouteStripCard({
               setPickerTarget('origin');
             }}
           >
-            <Text style={[styles.iata, tabularNums, { color: palette.text }]}>{origin}</Text>
+            <Text style={[styles.iata, tabularNums, { color: palette.text }]}>
+              {isTrain ? getRailCity(origin) : origin}
+            </Text>
             <Text style={[styles.city, { color: palette.textSecondary }]} numberOfLines={1}>
-              {getAirportCity(origin)} {originAirport}
+              {originSub}
             </Text>
           </Pressable>
 
           <View style={styles.arcCenter}>
             <Svg width={108} height={38} viewBox="0 0 108 38">
               <Path
-                d="M 8 30 Q 54 -2 100 30"
+                d={isTrain ? 'M 8 22 L 100 22' : 'M 8 30 Q 54 -2 100 30'}
                 stroke={palette.borderStrong}
-                strokeWidth={1.4}
+                strokeWidth={1.5}
                 strokeDasharray="3 4"
                 fill="none"
               />
-              <Circle cx={8} cy={30} r={3} fill={palette.radarArc} />
-              <Circle cx={100} cy={30} r={3} fill={palette.text} />
+              <Circle cx={8} cy={isTrain ? 22 : 30} r={3} fill={palette.radarArc} />
+              <Circle cx={100} cy={isTrain ? 22 : 30} r={3} fill={palette.text} />
             </Svg>
 
             <Pressable
@@ -212,7 +229,7 @@ export function RouteStripCard({
             >
               <Animated.View style={swapAnimStyle}>
                 <Ionicons
-                  name={isRoundTrip ? 'swap-horizontal' : 'airplane'}
+                  name={isTrain ? 'train' : isRoundTrip ? 'swap-horizontal' : 'airplane'}
                   size={14}
                   color={palette.radarArc}
                 />
@@ -227,9 +244,11 @@ export function RouteStripCard({
               setPickerTarget('destination');
             }}
           >
-            <Text style={[styles.iata, tabularNums, { color: palette.text }]}>{destination}</Text>
+            <Text style={[styles.iata, tabularNums, { color: palette.text }]}>
+              {isTrain ? getRailCity(destination) : destination}
+            </Text>
             <Text style={[styles.city, { color: palette.textSecondary }]} numberOfLines={1}>
-              {getAirportCity(destination)} {destAirport}
+              {destSub}
             </Text>
           </Pressable>
         </View>
@@ -239,7 +258,9 @@ export function RouteStripCard({
           <View style={[styles.heroFooter, { borderTopColor: palette.hairline }]}>
             <View>
               <Text style={[styles.heroPriceLabel, { color: palette.textMuted }]}>
-                {isRoundTrip ? '往返最低含税 · 含机建燃油' : '单程最低含税 · 含机建燃油'} · {offerCount} 条直飞
+                {isTrain
+                  ? `${isRoundTrip ? '往返' : '单程'}铁路直达 · 无附加费 · ${offerCount} 趟车次`
+                  : `${isRoundTrip ? '往返' : '单程'}最低含税 · 含机建燃油 · ${offerCount} 条直飞`}
               </Text>
               <View style={styles.heroPriceRow}>
                 <RollingPrice
@@ -249,7 +270,7 @@ export function RouteStripCard({
                   currencyColor={palette.textMuted}
                 />
                 <Text style={[styles.heroCarrier, tabularNums, { color: palette.textSecondary }]}>
-                  {lowestAirline} {lowestOffer.flight_no}
+                  {lowestCarrier} {lowestOffer.flight_no}
                 </Text>
               </View>
             </View>
@@ -277,9 +298,13 @@ export function RouteStripCard({
         <View style={styles.sheetHeader}>
           <Text style={[styles.sheetTitle, { color: palette.text }]}>
             {pickerTarget === 'origin'
-              ? '选择出发城市 / 机场'
+              ? isTrain
+                ? '选择出发高铁站'
+                : '选择出发城市 / 机场'
               : pickerTarget === 'destination'
-                ? '选择到达城市 / 机场'
+                ? isTrain
+                  ? '选择到达高铁站'
+                  : '选择到达城市 / 机场'
                 : pickerTarget === 'returnDate'
                   ? '选择返程日期'
                   : '选择出发日期'}
@@ -327,7 +352,53 @@ export function RouteStripCard({
                   </Pressable>
                 );
               })
-            : AIRPORTS.map((ap) => {
+            : isTrain
+              ? RAIL_STATIONS.map((st) => {
+                  const active =
+                    (pickerTarget === 'origin' && st.code === origin) ||
+                    (pickerTarget === 'destination' && st.code === destination);
+                  const disabled =
+                    (pickerTarget === 'origin' && st.code === destination) ||
+                    (pickerTarget === 'destination' && st.code === origin);
+                  return (
+                    <Pressable
+                      key={st.code}
+                      disabled={disabled}
+                      style={[
+                        styles.optionRow,
+                        {
+                          borderBottomColor: palette.hairline,
+                          backgroundColor: active ? palette.accentSoft : 'transparent',
+                          opacity: disabled ? 0.35 : 1,
+                        },
+                      ]}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        if (pickerTarget === 'origin') onChangeOrigin(st.code);
+                        else onChangeDestination(st.code);
+                        setPickerTarget(null);
+                      }}
+                    >
+                      <View style={styles.optionLeft}>
+                        <Text
+                          style={[
+                            styles.optionPrimary,
+                            { color: active ? palette.radarArc : palette.text },
+                          ]}
+                        >
+                          {st.city}
+                        </Text>
+                        <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
+                          {st.station}
+                        </Text>
+                      </View>
+                      <Text style={[styles.optionSecondary, tabularNums, { color: palette.textMuted }]}>
+                        {st.code}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              : AIRPORTS.map((ap) => {
                 const active =
                   (pickerTarget === 'origin' && ap.code === origin) ||
                   (pickerTarget === 'destination' && ap.code === destination);

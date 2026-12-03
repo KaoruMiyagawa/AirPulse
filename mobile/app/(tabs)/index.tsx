@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -11,17 +11,20 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { TripOffer } from '../../src/api/types';
+import { TransportType, TripOffer } from '../../src/api/types';
 import { AirlineCapsules } from '../../src/components/AirlineCapsules';
 import { BookingSheet, BookingTarget } from '../../src/components/BookingSheet';
 import { DatePriceStrip } from '../../src/components/DatePriceStrip';
 import { OfferCard } from '../../src/components/OfferCard';
 import { RADAR_TRIGGER_THRESHOLD, RadarScanner } from '../../src/components/RadarScanner';
 import { RouteStripCard } from '../../src/components/RouteStripCard';
+import { TrainTypeCapsules } from '../../src/components/TrainTypeCapsules';
 import { addDays, AIRLINE_MAP, formatIsoDate, parseIsoDate } from '../../src/constants/aviation';
+import { RAIL_STATION_MAP, SEAT_CLASSES, SeatClass } from '../../src/constants/rail';
 import { useAppStore } from '../../src/store/AppStore';
+import { SPRING_SETTLE } from '../../src/theme/motion';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { cardShadow, SPRING_SNAPPY } from '../../src/theme/tokens';
+import { cardShadow } from '../../src/theme/tokens';
 
 export default function RadarScreen() {
   const { palette, isDark, toggleLightDark } = useTheme();
@@ -29,43 +32,69 @@ export default function RadarScreen() {
   const router = useRouter();
   const { isBackendOnline, searchFlights, addWatch } = useAppStore();
 
+  const [transportType, setTransportType] = useState<TransportType>('flight');
   const [origin, setOrigin] = useState('SHA');
   const [destination, setDestination] = useState('TYO');
+  const lastFlightRoute = useRef({ origin: 'SHA', destination: 'TYO' });
+  const lastTrainRoute = useRef({ origin: 'SHA', destination: 'BJS' });
+
   const [date, setDate] = useState(() => formatIsoDate(addDays(new Date(), 7)));
   const [isRoundTrip, setIsRoundTrip] = useState(false);
   const [returnDate, setReturnDate] = useState(() => formatIsoDate(addDays(new Date(), 11)));
-  const [selectedAirlines, setSelectedAirlines] = useState<string[]>([]);
+  const [selectedCarriers, setSelectedCarriers] = useState<string[]>([]);
   const [includeCheckedBag, setIncludeCheckedBag] = useState(false);
+  const [seatClass, setSeatClass] = useState<SeatClass>('second');
   const [offers, setOffers] = useState<TripOffer[]>([]);
   const [isScanning, setIsScanning] = useState(false);
   const [readyToRelease, setReadyToRelease] = useState(false);
-  const [trainHint, setTrainHint] = useState(false);
   const [bookingTarget, setBookingTarget] = useState<BookingTarget | null>(null);
 
   const pullDistance = useSharedValue(0);
   const scrollY = useSharedValue(0);
   const thresholdCrossed = useSharedValue(false);
 
-  const tripMultiplier = isRoundTrip ? 1.88 : 1;
+  const isTrain = transportType === 'train';
+  const activeSeat = SEAT_CLASSES.find((s) => s.key === seatClass) ?? SEAT_CLASSES[0];
+  const tripMultiplier = (isRoundTrip ? (isTrain ? 2.0 : 1.88) : 1) * (isTrain ? activeSeat.multiplier : 1);
+
+  const handleSwitchTransport = (next: TransportType) => {
+    if (next === transportType) return;
+    Haptics.selectionAsync();
+    if (next === 'train') {
+      lastFlightRoute.current = { origin, destination };
+      const validRail = RAIL_STATION_MAP[origin] && RAIL_STATION_MAP[destination];
+      if (!validRail) {
+        setOrigin(lastTrainRoute.current.origin);
+        setDestination(lastTrainRoute.current.destination);
+      }
+    } else {
+      lastTrainRoute.current = { origin, destination };
+      setOrigin(lastFlightRoute.current.origin);
+      setDestination(lastFlightRoute.current.destination);
+    }
+    setSelectedCarriers([]);
+    setTransportType(next);
+  };
 
   const runScan = useCallback(
     async (
+      mode = transportType,
       o = origin,
       d = destination,
       dt = date,
-      airlines = selectedAirlines
+      carriers = selectedCarriers
     ) => {
       setIsScanning(true);
       try {
         const [{ result }] = await Promise.all([
           searchFlights({
-            transport_type: 'flight',
+            transport_type: mode,
             origin: o,
             destination: d,
             date: dt,
-            airlines,
+            airlines: carriers,
           }),
-          new Promise((r) => setTimeout(r, 420)),
+          new Promise((r) => setTimeout(r, 360)),
         ]);
         setOffers(result.offers);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -74,18 +103,18 @@ export default function RadarScreen() {
         setReadyToRelease(false);
       }
     },
-    [origin, destination, date, selectedAirlines, searchFlights]
+    [transportType, origin, destination, date, selectedCarriers, searchFlights]
   );
 
   useEffect(() => {
     let cancelled = false;
     const loadOffers = async () => {
       const { result } = await searchFlights({
-        transport_type: 'flight',
+        transport_type: transportType,
         origin,
         destination,
         date,
-        airlines: selectedAirlines,
+        airlines: selectedCarriers,
       });
       if (cancelled) return;
       setOffers(result.offers);
@@ -94,17 +123,20 @@ export default function RadarScreen() {
     return () => {
       cancelled = true;
     };
-  }, [origin, destination, date, selectedAirlines, searchFlights]);
+  }, [transportType, origin, destination, date, selectedCarriers, searchFlights]);
 
   const rankedOffers = useMemo(() => {
     return offers
       .map((offer) => {
-        const bagFee = includeCheckedBag ? (AIRLINE_MAP[offer.carrier_code]?.baggageAddonFee ?? 0) : 0;
+        const bagFee =
+          !isTrain && includeCheckedBag
+            ? (AIRLINE_MAP[offer.carrier_code]?.baggageAddonFee ?? 0)
+            : 0;
         const displayPrice = Math.round((offer.total_price + bagFee) * tripMultiplier);
         return { offer, displayPrice };
       })
       .sort((a, b) => a.displayPrice - b.displayPrice);
-  }, [offers, includeCheckedBag, tripMultiplier]);
+  }, [offers, isTrain, includeCheckedBag, tripMultiplier]);
 
   const triggerThresholdHaptic = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -146,7 +178,7 @@ export default function RadarScreen() {
         thresholdCrossed.value = false;
         runOnJS(triggerPullScan)();
       }
-      pullDistance.value = withSpring(0, SPRING_SNAPPY);
+      pullDistance.value = withSpring(0, SPRING_SETTLE);
     });
 
   const handleChangeDate = (nextIso: string) => {
@@ -156,8 +188,8 @@ export default function RadarScreen() {
     }
   };
 
-  const handleToggleAirline = (code: string) => {
-    setSelectedAirlines((prev) =>
+  const handleToggleCarrier = (code: string) => {
+    setSelectedCarriers((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
     );
   };
@@ -168,10 +200,11 @@ export default function RadarScreen() {
   };
 
   const handlePinWatch = async (offer: TripOffer) => {
-    const target = Math.max(300, Math.round((offer.total_price - 100) / 10) * 10);
+    const step = isTrain ? 20 : 100;
+    const target = Math.max(50, Math.round((offer.total_price - step) / 10) * 10);
     await addWatch({
       query: {
-        transport_type: 'flight',
+        transport_type: transportType,
         origin,
         destination,
         date,
@@ -202,19 +235,39 @@ export default function RadarScreen() {
         </View>
 
         <View style={styles.headerRight}>
+          {/* Live Dual-Mode Switch: ✈️ 机票 | 🚄 火车 */}
           <View style={[styles.modeCapsule, { backgroundColor: palette.surfaceMuted }]}>
-            <View style={[styles.modePillActive, { backgroundColor: palette.surface }]}>
-              <Text style={[styles.modeTextActive, { color: palette.text }]}>✈️ 机票</Text>
-            </View>
             <Pressable
-              style={styles.modePillDisabled}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setTrainHint(true);
-                setTimeout(() => setTrainHint(false), 1800);
-              }}
+              onPress={() => handleSwitchTransport('flight')}
+              style={[
+                styles.modePill,
+                !isTrain && { backgroundColor: palette.surface },
+              ]}
             >
-              <Text style={[styles.modeTextDisabled, { color: palette.textMuted }]}>🚄 火车</Text>
+              <Text
+                style={[
+                  styles.modeText,
+                  { color: !isTrain ? palette.text : palette.textMuted },
+                ]}
+              >
+                ✈️ 机票
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => handleSwitchTransport('train')}
+              style={[
+                styles.modePill,
+                isTrain && { backgroundColor: palette.surface },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.modeText,
+                  { color: isTrain ? palette.text : palette.textMuted },
+                ]}
+              >
+                🚄 火车
+              </Text>
             </Pressable>
           </View>
 
@@ -235,14 +288,6 @@ export default function RadarScreen() {
         </View>
       </View>
 
-      {trainHint && (
-        <View style={styles.hintWrap}>
-          <Text style={[styles.hintText, { color: palette.textMuted }]}>
-            高铁通道即将上线 · 当前仅启用机票底价扫描
-          </Text>
-        </View>
-      )}
-
       {/* Pull-to-Scan Scroll Area */}
       <GestureDetector gesture={pullGesture}>
         <Animated.ScrollView
@@ -258,8 +303,9 @@ export default function RadarScreen() {
             readyToRelease={readyToRelease}
           />
 
-          {/* Hero Flight-Path Instrument */}
+          {/* Hero Flight / High-Speed Rail Instrument */}
           <RouteStripCard
+            transportType={transportType}
             origin={origin}
             destination={destination}
             date={date}
@@ -277,61 +323,100 @@ export default function RadarScreen() {
             onWatchLowest={handlePinWatch}
           />
 
-          {/* ±3 Days Low-Price Calendar Strip */}
+          {/* 5-Day Low-Price Calendar Strip */}
           <View style={styles.stripWrap}>
             <DatePriceStrip
+              transportType={transportType}
               origin={origin}
               destination={destination}
               selectedDate={date}
-              airlines={selectedAirlines}
+              airlines={selectedCarriers}
               tripMultiplier={tripMultiplier}
               onSelectDate={handleChangeDate}
             />
           </View>
 
-          {/* Airline Filter Capsules */}
+          {/* Airline or Train Type Filter Capsules */}
           <View style={styles.airlinesWrap}>
-            <AirlineCapsules
-              selected={selectedAirlines}
-              onToggle={handleToggleAirline}
-              onClearAll={() => setSelectedAirlines([])}
-            />
+            {isTrain ? (
+              <TrainTypeCapsules
+                selected={selectedCarriers}
+                onToggle={handleToggleCarrier}
+                onClearAll={() => setSelectedCarriers([])}
+              />
+            ) : (
+              <AirlineCapsules
+                selected={selectedCarriers}
+                onToggle={handleToggleCarrier}
+                onClearAll={() => setSelectedCarriers([])}
+              />
+            )}
           </View>
 
-          {/* Section Header + Baggage-Inclusive Sort Toggle */}
+          {/* Section Header + Baggage Toggle (Flight) / Seat Class Switcher (Train) */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.textMuted }]}>
-              全部直飞报价
+              {isTrain ? '全部直达车次' : '全部直飞报价'}
             </Text>
 
             <View style={styles.sectionActions}>
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setIncludeCheckedBag((v) => !v);
-                }}
-                style={[
-                  styles.bagToggle,
-                  {
-                    backgroundColor: includeCheckedBag ? palette.heroGlow : palette.surfaceMuted,
-                    borderColor: includeCheckedBag ? palette.radarArc : 'transparent',
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="briefcase-outline"
-                  size={12}
-                  color={includeCheckedBag ? palette.radarArc : palette.textSecondary}
-                />
-                <Text
+              {isTrain ? (
+                <View style={[styles.seatToggle, { backgroundColor: palette.surfaceMuted }]}>
+                  {SEAT_CLASSES.map((s) => {
+                    const active = s.key === seatClass;
+                    return (
+                      <Pressable
+                        key={s.key}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setSeatClass(s.key);
+                        }}
+                        style={[
+                          styles.seatPill,
+                          active && { backgroundColor: palette.surface },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.seatText,
+                            { color: active ? palette.text : palette.textMuted },
+                          ]}
+                        >
+                          {s.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setIncludeCheckedBag((v) => !v);
+                  }}
                   style={[
-                    styles.bagToggleText,
-                    { color: includeCheckedBag ? palette.radarArc : palette.textSecondary },
+                    styles.bagToggle,
+                    {
+                      backgroundColor: includeCheckedBag ? palette.heroGlow : palette.surfaceMuted,
+                      borderColor: includeCheckedBag ? palette.radarArc : 'transparent',
+                    },
                   ]}
                 >
-                  含20kg托运
-                </Text>
-              </Pressable>
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={12}
+                    color={includeCheckedBag ? palette.radarArc : palette.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.bagToggleText,
+                      { color: includeCheckedBag ? palette.radarArc : palette.textSecondary },
+                    ]}
+                  >
+                    含20kg托运
+                  </Text>
+                </Pressable>
+              )}
 
               <Pressable
                 style={styles.scanLink}
@@ -345,7 +430,7 @@ export default function RadarScreen() {
             </View>
           </View>
 
-          {/* Grouped Elevated Flight List */}
+          {/* Grouped Elevated Offer List */}
           {rankedOffers.length === 0 && !isScanning ? (
             <View
               style={[
@@ -354,12 +439,16 @@ export default function RadarScreen() {
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}
             >
-              <Ionicons name="airplane-outline" size={24} color={palette.textMuted} />
+              <Ionicons
+                name={isTrain ? 'train-outline' : 'airplane-outline'}
+                size={24}
+                color={palette.textMuted}
+              />
               <Text style={[styles.emptyTitle, { color: palette.text }]}>
-                当前筛选航司暂无直飞
+                {isTrain ? '当前筛选车型暂无直达车次' : '当前筛选航司暂无直飞'}
               </Text>
               <Text style={[styles.emptySub, { color: palette.textMuted }]}>
-                取消部分航司筛选或下拉刷新雷达
+                取消筛选条件或下拉刷新雷达
               </Text>
             </View>
           ) : (
@@ -376,12 +465,14 @@ export default function RadarScreen() {
                   offer={offer}
                   displayPrice={displayPrice}
                   includeCheckedBag={includeCheckedBag}
+                  seatLabel={activeSeat.label}
                   index={idx}
                   isLowest={idx === 0}
                   isLast={idx === rankedOffers.length - 1}
                   onPinWatch={handlePinWatch}
                   onOpenBooking={(o, price) =>
                     setBookingTarget({
+                      transportType,
                       origin,
                       destination,
                       date,
@@ -444,23 +535,14 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     padding: 3,
   },
-  modePillActive: {
+  modePill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  modeTextActive: {
+  modeText: {
     fontSize: 12,
     fontWeight: '600',
-  },
-  modePillDisabled: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    opacity: 0.5,
-  },
-  modeTextDisabled: {
-    fontSize: 12,
-    fontWeight: '500',
   },
   themeBtn: {
     width: 32,
@@ -468,14 +550,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  hintWrap: {
-    paddingHorizontal: 22,
-    paddingBottom: 6,
-  },
-  hintText: {
-    fontSize: 11,
-    fontWeight: '500',
   },
   scrollContent: {
     paddingTop: 4,
@@ -503,6 +577,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  seatToggle: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 2,
+  },
+  seatPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  seatText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   bagToggle: {
     flexDirection: 'row',

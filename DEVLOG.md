@@ -52,6 +52,12 @@
 - **`animate-expo` 动效体系落地**：抽离 `src/theme/motion.ts` 统一曲线（`EASE_OUT`、`EASE_SHEET` 与 Apple `duration + dampingRatio` 弹簧），所有动画内置 `ReduceMotion.System`，开启 iOS 120fps ProMotion（`CADisableMinimumFrameDurationOnPhone: true`）；`SpringSheet` 采用纯 GPU `transform/opacity` + 速度/距离双阈值拖拽关闭 + 顶部橡皮筋阻尼，`BoardingPassCard` 滑动接入 `velocityX` 速度交接，按压统一 `110–140ms` timing 反馈与 `pressRetentionOffset`。
 - **验证记录**：`npx tsc --noEmit` 与 `npx expo lint` 均 0 error / 0 warning。
 
+## Stage 6 [Antigravity] · 火车与高铁全栈打通（后端 Provider + 移动端双模式）
+
+- **后端铁路 Provider**：新增 `backend/providers/mock_train.py`（覆盖京沪、沪杭、沪宁、广深、京津、成渝等国内高铁走廊及 `G / D / C / Z / K` 五大车型），在 `backend/providers/registry.py` 注册 `"train"` 通道并更新 `backend/tests/test_search.py`。
+- **移动端双模式激活**：顶部 `✈️ 机票 | 🚄 火车` 正式激活；新增 `src/constants/rail.ts`（13 大国内高铁枢纽站、席别倍率与 12306/携程/飞猪购票链接）与 `TrainTypeCapsules.tsx`（车型筛选），支持 `二等座 / 一等座 / 商务座` 动态翻牌调价、火车监控票卡与 Agent 自然语言高铁解析。
+- **验证记录**：后端 `pytest backend/tests -q` 13/13 全部通过；移动端 `npx tsc --noEmit` 与 `npx expo lint` 0 error / 0 warning。
+
 ## 后续提交规范 · Commit Convention
 
 后续实现按 AI 分工拆成独立提交，在提交说明前加 `[Codex]` 或 `[Antigravity]`，例如 `feat(backend): [Codex] add a flight provider`。每次迭代同步追加到本日志，记录变更范围、实际验证结果和待验证事项。涉及接口变更时，分别提交服务端与客户端实现，并记录双方采用的字段、请求头及错误语义。

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { generateFallbackSearch } from '../api/mockData';
+import { TransportType } from '../api/types';
 import {
   addDays,
   formatCompactMD,
@@ -14,6 +15,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { tabularNums } from '../theme/tokens';
 
 interface DatePriceStripProps {
+  transportType: TransportType;
   origin: string;
   destination: string;
   selectedDate: string;
@@ -23,6 +25,7 @@ interface DatePriceStripProps {
 }
 
 export function DatePriceStrip({
+  transportType,
   origin,
   destination,
   selectedDate,
@@ -45,13 +48,13 @@ export function DatePriceStrip({
       const d = addDays(start, offset);
       const iso = formatIsoDate(d);
       const res = generateFallbackSearch({
-        transport_type: 'flight',
+        transport_type: transportType,
         origin,
         destination,
         date: iso,
         airlines,
       });
-      const baseLowest = res.offers[0]?.total_price ?? 1380;
+      const baseLowest = res.offers[0]?.total_price ?? (transportType === 'train' ? 360 : 1380);
       const price = Math.round(baseLowest * tripMultiplier);
       return { iso, price };
     });
@@ -59,7 +62,7 @@ export function DatePriceStrip({
     const lowest = Math.min(...list.map((i) => i.price));
     const prevDay = addDays(center, -1);
     return { items: list, minPrice: lowest, canStepBack: prevDay >= today };
-  }, [origin, destination, selectedDate, airlines, tripMultiplier]);
+  }, [transportType, origin, destination, selectedDate, airlines, tripMultiplier]);
 
   const stepDay = (delta: number) => {
     const next = addDays(parseIsoDate(selectedDate), delta);

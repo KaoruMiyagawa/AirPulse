@@ -8,6 +8,7 @@ from ..upstream import UpstreamError
 from .aggregator_flight import AmadeusFlightProvider, SerpApiFlightProvider
 from .base import TransportProvider
 from .mock_flight import MockFlightProvider
+from .mock_train import MockTrainProvider
 
 
 class ProviderRegistry:
@@ -42,7 +43,7 @@ def build_registry(settings: Settings, client: httpx.AsyncClient) -> ProviderReg
     if settings.provider_mode is None:
         raise ValueError("Set PROVIDER_MODE to mock or live")
     if settings.provider_mode == "mock":
-        return ProviderRegistry({"flight": (MockFlightProvider(),)})
+        return ProviderRegistry({"flight": (MockFlightProvider(),), "train": (MockTrainProvider(),)})
 
     flights: list[TransportProvider] = []
     client_id, secret = settings.amadeus_client_id, settings.amadeus_client_secret

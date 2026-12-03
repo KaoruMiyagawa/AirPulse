@@ -57,7 +57,10 @@ def test_mock_provider_and_mobile_search_contract(settings, flight):
             assert all(offer["source"] == "mock_flight" for offer in offers)
             assert all(Decimal(o["base_price"]) + Decimal(o["tax_fee"]) == Decimal(o["total_price"]) for o in offers)
         assert min(Decimal(o["tax_fee"]) for o in international) > max(Decimal(o["tax_fee"]) for o in domestic)
-        assert client.get(SEARCH, params={**flight, "transport_type": "train"}).status_code == 422
+        trains = client.get(SEARCH, params={**flight, "transport_type": "train"}).json()["offers"]
+        assert len(trains) >= 4
+        assert all(o["transport_type"] == "train" and o["source"] == "mock_train" for o in trains)
+        assert "G0" in {o["carrier_code"] for o in trains}
         assert client.get(SEARCH, params={**flight, "destination": "pvg"}).status_code == 422
 
 

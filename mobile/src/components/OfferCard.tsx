@@ -9,6 +9,7 @@ import Animated, {
 import { Ionicons } from '@expo/vector-icons';
 import { TripOffer } from '../api/types';
 import { AIRLINE_MAP, formatDuration, formatTimeHM } from '../constants/aviation';
+import { TRAIN_TYPE_MAP } from '../constants/rail';
 import { PRESS_IN_TIMING, PRESS_OUT_TIMING, PRESS_RETENTION } from '../theme/motion';
 import { useTheme } from '../theme/ThemeProvider';
 import { tabularNums } from '../theme/tokens';
@@ -18,6 +19,7 @@ interface OfferCardProps {
   offer: TripOffer;
   displayPrice: number;
   includeCheckedBag: boolean;
+  seatLabel?: string;
   index: number;
   isLowest: boolean;
   isLast: boolean;
@@ -29,7 +31,7 @@ export function OfferCard({
   offer,
   displayPrice,
   includeCheckedBag,
-  index,
+  seatLabel,
   isLowest,
   isLast,
   onPinWatch,
@@ -37,8 +39,10 @@ export function OfferCard({
 }: OfferCardProps) {
   const { palette } = useTheme();
   const scale = useSharedValue(1);
-  const airline = AIRLINE_MAP[offer.carrier_code];
-  const hasAddonApplied = includeCheckedBag && (airline?.baggageAddonFee ?? 0) > 0;
+  const isTrain = offer.transport_type === 'train';
+  const airline = !isTrain ? AIRLINE_MAP[offer.carrier_code] : undefined;
+  const trainType = isTrain ? TRAIN_TYPE_MAP[offer.carrier_code] : undefined;
+  const hasAddonApplied = !isTrain && includeCheckedBag && (airline?.baggageAddonFee ?? 0) > 0;
 
   const rowAnim = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -68,16 +72,22 @@ export function OfferCard({
         ]}
       >
         <View style={styles.leftCol}>
-          {/* Carrier & Flight No */}
+          {/* Carrier & Flight/Train No */}
           <View style={styles.carrierLine}>
             <View
               style={[
                 styles.dot,
-                { backgroundColor: airline?.dotColor ?? palette.radarArc },
+                {
+                  backgroundColor: isTrain
+                    ? trainType?.dotColor ?? palette.radarArc
+                    : airline?.dotColor ?? palette.radarArc,
+                },
               ]}
             />
             <Text style={[styles.carrierName, { color: palette.text }]}>
-              {airline?.shortName ?? offer.carrier_name}
+              {isTrain
+                ? trainType?.shortName ?? offer.carrier_name
+                : airline?.shortName ?? offer.carrier_name}
             </Text>
             <Text style={[styles.flightNo, tabularNums, { color: palette.textMuted }]}>
               {offer.flight_no}
@@ -101,7 +111,7 @@ export function OfferCard({
             </Text>
           </View>
 
-          {/* Baggage & Hidden-Fee Transparency Line */}
+          {/* Baggage / Train Feature Transparency Line */}
           <Text
             style={[
               styles.taxLine,
@@ -109,8 +119,9 @@ export function OfferCard({
               { color: hasAddonApplied ? palette.warning : palette.textMuted },
             ]}
           >
-            {airline?.cabinRule ?? '含机建燃油'}
-            {hasAddonApplied ? ' (已计入)' : ''}
+            {isTrain
+              ? `${trainType?.feature ?? '铁路直达'} · ${seatLabel ?? '二等座'} 有票`
+              : `${airline?.cabinRule ?? '含机建燃油'}${hasAddonApplied ? ' (已计入)' : ''}`}
           </Text>
         </View>
 
@@ -123,7 +134,9 @@ export function OfferCard({
               color={isLowest ? palette.success : palette.text}
               currencyColor={palette.textMuted}
             />
-            <Text style={[styles.bookHint, { color: palette.textMuted }]}>含税 · 点击购票</Text>
+            <Text style={[styles.bookHint, { color: palette.textMuted }]}>
+              {isTrain ? `${seatLabel ?? '二等座'} · 12306` : '含税 · 点击购票'}
+            </Text>
           </View>
 
           <Pressable

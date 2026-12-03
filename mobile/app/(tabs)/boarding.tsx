@@ -86,6 +86,7 @@ export default function BoardingScreen() {
               onUpdateTargetPrice={updateWatchTargetPrice}
               onOpenBooking={(w) =>
                 setBookingTarget({
+                  transportType: w.query.transport_type,
                   origin: w.query.origin,
                   destination: w.query.destination,
                   date: w.query.date,

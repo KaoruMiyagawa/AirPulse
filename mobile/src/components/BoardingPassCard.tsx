@@ -14,6 +14,7 @@ import Svg, { Circle, Line } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { EnrichedWatch } from '../api/types';
 import { AIRLINE_MAP, formatShortDate, getAirportCity } from '../constants/aviation';
+import { getRailCity, TRAIN_TYPE_MAP } from '../constants/rail';
 import { springAfterDrag, SPRING_SETTLE } from '../theme/motion';
 import { useTheme } from '../theme/ThemeProvider';
 import { cardShadow, tabularNums } from '../theme/tokens';
@@ -102,10 +103,15 @@ export function BoardingPassCard({
   const deltaColor = isDrop ? palette.success : isFlat ? palette.textMuted : palette.danger;
   const deltaSoft = isDrop ? palette.successSoft : isFlat ? palette.surfaceMuted : palette.dangerSoft;
 
+  const isTrain = watch.query.transport_type === 'train';
   const airlinesText =
     watch.query.airlines.length > 0
-      ? watch.query.airlines.map((c) => AIRLINE_MAP[c]?.shortName ?? c).join(' · ')
-      : '全航司';
+      ? watch.query.airlines
+          .map((c) => (isTrain ? TRAIN_TYPE_MAP[c]?.shortName ?? c : AIRLINE_MAP[c]?.shortName ?? c))
+          .join(' · ')
+      : isTrain
+        ? '全车型高铁/火车'
+        : '全航司';
 
   return (
     <Animated.View
@@ -189,25 +195,29 @@ export function BoardingPassCard({
               <View style={styles.routeRow}>
                 <View>
                   <Text style={[styles.iata, tabularNums, { color: palette.text }]}>
-                    {watch.query.origin}
+                    {isTrain ? getRailCity(watch.query.origin) : watch.query.origin}
                   </Text>
                   <Text style={[styles.city, { color: palette.textMuted }]}>
-                    {getAirportCity(watch.query.origin)}
+                    {isTrain ? '高铁/火车' : getAirportCity(watch.query.origin)}
                   </Text>
                 </View>
 
                 <View style={styles.flightIconWrap}>
                   <View style={[styles.routeDash, { backgroundColor: palette.borderStrong }]} />
-                  <Ionicons name="airplane" size={13} color={palette.accent} />
+                  <Ionicons
+                    name={isTrain ? 'train' : 'airplane'}
+                    size={13}
+                    color={palette.radarArc}
+                  />
                   <View style={[styles.routeDash, { backgroundColor: palette.borderStrong }]} />
                 </View>
 
                 <View>
                   <Text style={[styles.iata, tabularNums, { color: palette.text }]}>
-                    {watch.query.destination}
+                    {isTrain ? getRailCity(watch.query.destination) : watch.query.destination}
                   </Text>
                   <Text style={[styles.city, { color: palette.textMuted }]}>
-                    {getAirportCity(watch.query.destination)}
+                    {isTrain ? '铁路直达' : getAirportCity(watch.query.destination)}
                   </Text>
                 </View>
               </View>
