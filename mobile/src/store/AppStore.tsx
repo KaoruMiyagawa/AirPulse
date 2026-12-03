@@ -44,6 +44,7 @@ interface AppStoreValue {
   searchFlights: (query: SearchQuery) => Promise<{ result: SearchResult; fromCacheDemo: boolean }>;
   addWatch: (rule: WatchRule) => Promise<EnrichedWatch>;
   toggleWatchActive: (id: string) => Promise<void>;
+  updateWatchTargetPrice: (id: string, targetPrice: number) => Promise<void>;
   removeWatch: (id: string) => Promise<void>;
   rescanWatch: (id: string) => Promise<void>;
   parseAndCreateWatch: (prompt: string) => Promise<{
@@ -264,6 +265,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     await apiClient.updateWatch(id, { active: nextActive }).catch(() => {});
   }, []);
 
+  const updateWatchTargetPrice = useCallback(async (id: string, targetPrice: number) => {
+    const rounded = Math.max(200, Math.round(targetPrice / 10) * 10);
+    setWatches((prev) =>
+      prev.map((w) => {
+        if (w.id !== id) return w;
+        return {
+          ...w,
+          target_price: rounded,
+          advice: buildAdviceFromHistory(w.history, rounded),
+        };
+      })
+    );
+    await apiClient.updateWatch(id, { target_price: rounded }).catch(() => {});
+  }, []);
+
   const removeWatch = useCallback(async (id: string) => {
     setWatches((prev) => prev.filter((w) => w.id !== id));
     await apiClient.deleteWatch(id).catch(() => {});
@@ -370,6 +386,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         searchFlights,
         addWatch,
         toggleWatchActive,
+        updateWatchTargetPrice,
         removeWatch,
         rescanWatch,
         parseAndCreateWatch,

@@ -17,11 +17,14 @@ import { AIRLINE_MAP, formatShortDate, getAirportCity } from '../constants/aviat
 import { useTheme } from '../theme/ThemeProvider';
 import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
 import { PriceHeartbeatChart } from './PriceHeartbeatChart';
+import { TargetPriceSlider } from './TargetPriceSlider';
 
 interface BoardingPassCardProps {
   watch: EnrichedWatch;
   onRescan: (id: string) => void;
   onToggleActive: (id: string) => void;
+  onUpdateTargetPrice: (id: string, price: number) => void;
+  onOpenBooking: (watch: EnrichedWatch) => void;
   onDelete: (id: string) => void;
 }
 
@@ -33,6 +36,8 @@ export function BoardingPassCard({
   watch,
   onRescan,
   onToggleActive,
+  onUpdateTargetPrice,
+  onOpenBooking,
   onDelete,
 }: BoardingPassCardProps) {
   const { palette } = useTheme();
@@ -268,7 +273,7 @@ export function BoardingPassCard({
             </View>
           </Pressable>
 
-          {/* Expandable 30-day Price Heartbeat Curve */}
+          {/* Expandable 30-day Price Heartbeat Curve + Target Slider + Direct Book */}
           {expanded && (
             <Animated.View entering={FadeIn.duration(200)}>
               <PriceHeartbeatChart
@@ -276,6 +281,28 @@ export function BoardingPassCard({
                 targetPrice={watch.target_price}
                 advice={watch.advice}
               />
+
+              <TargetPriceSlider
+                value={watch.target_price ?? Math.max(300, Math.round((watch.currentPrice - 100) / 50) * 50)}
+                min={Math.max(200, Math.floor((watch.advice.pattern.historical_low * 0.7) / 50) * 50)}
+                max={Math.ceil((Math.max(watch.currentPrice, watch.target_price ?? watch.currentPrice) * 1.3) / 50) * 50}
+                onChange={(nextPrice) => onUpdateTargetPrice(watch.id, nextPrice)}
+              />
+
+              <View style={styles.bookFooter}>
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    onOpenBooking(watch);
+                  }}
+                  style={[styles.bookNowBtn, { backgroundColor: palette.accent }]}
+                >
+                  <Ionicons name="airplane-outline" size={14} color={palette.accentText} />
+                  <Text style={[styles.bookNowText, { color: palette.accentText }]}>
+                    直达购票 · 含税 ¥{Math.round(watch.currentPrice).toLocaleString('en-US')}
+                  </Text>
+                </Pressable>
+              </View>
             </Animated.View>
           )}
         </Animated.View>
@@ -440,5 +467,22 @@ const styles = StyleSheet.create({
   },
   expandHint: {
     marginTop: 8,
+  },
+  bookFooter: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 4,
+  },
+  bookNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  bookNowText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

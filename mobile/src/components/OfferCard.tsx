@@ -17,16 +17,29 @@ import { RollingPrice } from './RollingPrice';
 
 interface OfferCardProps {
   offer: TripOffer;
+  displayPrice: number;
+  includeCheckedBag: boolean;
   index: number;
   isLowest: boolean;
   isLast: boolean;
   onPinWatch: (offer: TripOffer) => void;
+  onOpenBooking: (offer: TripOffer, displayPrice: number) => void;
 }
 
-export function OfferCard({ offer, index, isLowest, isLast, onPinWatch }: OfferCardProps) {
+export function OfferCard({
+  offer,
+  displayPrice,
+  includeCheckedBag,
+  index,
+  isLowest,
+  isLast,
+  onPinWatch,
+  onOpenBooking,
+}: OfferCardProps) {
   const { palette } = useTheme();
   const scale = useSharedValue(1);
   const airline = AIRLINE_MAP[offer.carrier_code];
+  const hasAddonApplied = includeCheckedBag && (airline?.baggageAddonFee ?? 0) > 0;
 
   const rowAnim = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -45,7 +58,13 @@ export function OfferCard({ offer, index, isLowest, isLast, onPinWatch }: OfferC
       entering={FadeInDown.delay(index * 40).springify().damping(22).stiffness(220)}
       style={rowAnim}
     >
-      <View
+      <Pressable
+        onPressIn={() => scale.set(withSpring(0.985, SPRING_SNAPPY))}
+        onPressOut={() => scale.set(withSpring(1, SPRING_SNAPPY))}
+        onPress={() => {
+          Haptics.selectionAsync();
+          onOpenBooking(offer, displayPrice);
+        }}
         style={[
           styles.row,
           !isLast && {
@@ -88,23 +107,31 @@ export function OfferCard({ offer, index, isLowest, isLast, onPinWatch }: OfferC
             </Text>
           </View>
 
-          {/* Quiet Tax Breakdown */}
-          <Text style={[styles.taxLine, tabularNums, { color: palette.textMuted }]}>
-            含机建燃油
-            {offer.base_price !== null && offer.tax_fee !== null
-              ? ` · 票价 ¥${Math.round(offer.base_price)} + 税费 ¥${Math.round(offer.tax_fee)}`
-              : ''}
+          {/* Baggage & Hidden-Fee Transparency Line */}
+          <Text
+            style={[
+              styles.taxLine,
+              tabularNums,
+              { color: hasAddonApplied ? palette.warning : palette.textMuted },
+            ]}
+          >
+            {airline?.cabinRule ?? '含机建燃油'}
+            {hasAddonApplied ? ' (已计入)' : ''}
           </Text>
         </View>
 
         {/* Right Price + Subtle Watch Icon */}
         <View style={styles.rightCol}>
-          <RollingPrice
-            value={offer.total_price}
-            fontSize={22}
-            color={isLowest ? palette.success : palette.text}
-            currencyColor={palette.textMuted}
-          />
+          <View style={styles.priceCol}>
+            <RollingPrice
+              value={displayPrice}
+              fontSize={22}
+              color={isLowest ? palette.success : palette.text}
+              currencyColor={palette.textMuted}
+            />
+            <Text style={[styles.bookHint, { color: palette.textMuted }]}>含税 · 点击购票</Text>
+          </View>
+
           <Pressable
             onPress={handleWatch}
             hitSlop={10}
@@ -113,7 +140,7 @@ export function OfferCard({ offer, index, isLowest, isLast, onPinWatch }: OfferC
             <Ionicons name="add" size={16} color={palette.text} />
           </Pressable>
         </View>
-      </View>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -124,11 +151,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingVertical: 15,
   },
   leftCol: {
     flex: 1,
-    paddingRight: 12,
+    paddingRight: 10,
   },
   carrierLine: {
     flexDirection: 'row',
@@ -156,20 +183,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 6,
-    marginTop: 5,
+    marginTop: 4,
   },
   time: {
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '700',
     letterSpacing: -0.4,
   },
   arrow: {
-    fontSize: 13,
+    fontSize: 12,
   },
   duration: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
-    marginLeft: 4,
+    marginLeft: 3,
   },
   taxLine: {
     fontSize: 11,
@@ -180,6 +207,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  priceCol: {
+    alignItems: 'flex-end',
+  },
+  bookHint: {
+    fontSize: 9,
+    marginTop: 1,
+    fontWeight: '500',
   },
   watchIconBtn: {
     width: 30,

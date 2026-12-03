@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { BoardingPassCard } from '../../src/components/BoardingPassCard';
+import { BookingSheet, BookingTarget } from '../../src/components/BookingSheet';
 import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { cardShadow, tabularNums } from '../../src/theme/tokens';
@@ -12,7 +13,14 @@ import { cardShadow, tabularNums } from '../../src/theme/tokens';
 export default function BoardingScreen() {
   const { palette } = useTheme();
   const router = useRouter();
-  const { watches, rescanWatch, toggleWatchActive, removeWatch } = useAppStore();
+  const {
+    watches,
+    rescanWatch,
+    toggleWatchActive,
+    updateWatchTargetPrice,
+    removeWatch,
+  } = useAppStore();
+  const [bookingTarget, setBookingTarget] = useState<BookingTarget | null>(null);
 
   const activeCount = watches.filter((w) => w.active).length;
 
@@ -46,7 +54,7 @@ export default function BoardingScreen() {
       {/* Subtle Gesture Guide */}
       <View style={styles.guideBar}>
         <Text style={[styles.guideText, { color: palette.textMuted }]}>
-          右滑立即重扫 · 左滑暂停或撕毁 · 点开滑动 30 天心跳曲线
+          右滑重扫 · 左滑暂停或撕毁 · 点开调目标价或直达购票
         </Text>
       </View>
 
@@ -65,7 +73,7 @@ export default function BoardingScreen() {
             <Ionicons name="ticket-outline" size={28} color={palette.textMuted} />
             <Text style={[styles.emptyTitle, { color: palette.text }]}>暂无蹲守登机牌</Text>
             <Text style={[styles.emptyDesc, { color: palette.textMuted }]}>
-              在 Radar 页点击“蹲守”或直接用底部 Agent 指令创建自动监控
+              点底部中央 Agent 按钮说一句话，或在雷达页点 + 创建监控
             </Text>
           </View>
         ) : (
@@ -75,11 +83,23 @@ export default function BoardingScreen() {
               watch={watch}
               onRescan={rescanWatch}
               onToggleActive={toggleWatchActive}
+              onUpdateTargetPrice={updateWatchTargetPrice}
+              onOpenBooking={(w) =>
+                setBookingTarget({
+                  origin: w.query.origin,
+                  destination: w.query.destination,
+                  date: w.query.date,
+                  price: w.currentPrice,
+                  carrierCode: w.query.airlines[0],
+                })
+              }
               onDelete={removeWatch}
             />
           ))
         )}
       </ScrollView>
+
+      <BookingSheet target={bookingTarget} onClose={() => setBookingTarget(null)} />
     </SafeAreaView>
   );
 }

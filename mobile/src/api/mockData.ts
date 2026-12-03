@@ -9,7 +9,7 @@ import {
   WatchRule,
 } from './types';
 
-const JAPAN_CODES = new Set(['TYO', 'HND', 'NRT', 'OSA', 'KIX']);
+const INTL_CODES = new Set(['TYO', 'HND', 'NRT', 'OSA', 'KIX', 'HKG', 'SIN', 'ICN']);
 
 function hashSeed(input: string): number {
   let h = 2166136261;
@@ -21,19 +21,32 @@ function hashSeed(input: string): number {
 }
 
 export function generateFallbackSearch(query: SearchQuery): SearchResult {
-  const isIntl = JAPAN_CODES.has(query.origin) || JAPAN_CODES.has(query.destination);
-  const allCodes = isIntl ? ['MU', 'CZ', 'CA', '9C', 'NH'] : ['MU', 'CZ', 'CA', '9C'];
+  const isIntl = INTL_CODES.has(query.origin) || INTL_CODES.has(query.destination);
+  const allCodes = isIntl
+    ? ['MU', 'CZ', 'CA', 'HO', 'NH', 'JL', 'CX', 'SQ', 'KE', '9C', 'MM']
+    : ['MU', 'CZ', 'CA', 'HU', 'MF', 'HO', 'ZH', '3U', 'SC', '9C'];
   const carriers =
     query.airlines.length > 0
       ? allCodes.filter((c) => query.airlines.includes(c))
-      : allCodes;
+      : allCodes.slice(0, 7);
 
   const baseTable: Record<string, { hour: number; base: number }> = {
     MU: { hour: 9, base: 640 },
     CZ: { hour: 11, base: 680 },
     CA: { hour: 13, base: 740 },
-    '9C': { hour: 18, base: 420 },
+    HU: { hour: 10, base: 660 },
+    MF: { hour: 14, base: 690 },
+    HO: { hour: 12, base: 610 },
+    ZH: { hour: 15, base: 670 },
+    '3U': { hour: 16, base: 630 },
+    SC: { hour: 8, base: 620 },
     NH: { hour: 10, base: 1290 },
+    JL: { hour: 14, base: 1340 },
+    CX: { hour: 11, base: 1180 },
+    SQ: { hour: 13, base: 1420 },
+    KE: { hour: 12, base: 1120 },
+    '9C': { hour: 18, base: 420 },
+    MM: { hour: 20, base: 460 },
   };
 
   const now = new Date();
@@ -227,8 +240,19 @@ const AIRLINE_DICT: [RegExp, string][] = [
   [/东航|东方航空|\bMU\b/i, 'MU'],
   [/南航|南方航空|\bCZ\b/i, 'CZ'],
   [/国航|国际航空|\bCA\b/i, 'CA'],
+  [/海航|海南航空|\bHU\b/i, 'HU'],
+  [/厦航|厦门航空|\bMF\b/i, 'MF'],
+  [/吉祥|\bHO\b/i, 'HO'],
+  [/深航|深圳航空|\bZH\b/i, 'ZH'],
+  [/川航|四川航空|\b3U\b/i, '3U'],
+  [/山航|山东航空|\bSC\b/i, 'SC'],
   [/春秋|\b9C\b/i, '9C'],
   [/ANA|全日空|\bNH\b/i, 'NH'],
+  [/日航|日本航空|\bJL\b/i, 'JL'],
+  [/国泰|\bCX\b/i, 'CX'],
+  [/新航|新加坡航空|\bSQ\b/i, 'SQ'],
+  [/大韩|\bKE\b/i, 'KE'],
+  [/乐桃|\bMM\b/i, 'MM'],
 ];
 
 export function fallbackParsePrompt(prompt: string): WatchRule {

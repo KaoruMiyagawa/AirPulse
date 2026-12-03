@@ -39,6 +39,13 @@
 - **桌面浏览器预览适配**：安装 `react-dom` 与 `react-native-web`，在 `notifications.ts` 做好 Web 平台降级保护，并在 `app/_layout.tsx` 为宽屏桌面浏览器自动包裹 `398 × 856` 居中圆角手机画框（真机保持全屏）。
 - **验证记录**：`npx tsc --noEmit` 与 `npx expo lint` 均 0 error / 0 warning；`npx expo export --platform ios`（1,911 modules）与 `http://localhost:8081` 浏览器双页渲染验证通过。
 
+## Stage 4 [Antigravity] · 16 家全航司分组筛选、5 大买票实用功能与底部居中 Agent 交互打磨
+
+- **底部状态栏重构**：移除过长的底部常驻黑条，将紧凑的 `✦ Agent` 按钮集成至悬浮药丸底栏中央（`雷达 · ✦ Agent · 登机牌 · 设置`），点击弹出指令面板。
+- **航司与机场扩容**：航司由 5 家扩展至 **16 家**（国内三大航、海航/厦航/吉祥/深航/川航/山航、全日空/日航/国泰/新航/大韩、春秋/乐桃），新增「全部 / 常用 / 全部 16 家分组弹窗」两级筛选；机场支持 `SHA / TYO / BJS / OSA` 同城多机场与新加坡 `SIN`、首尔 `ICN`。
+- **5 项高频实用功能**：5 日等宽可翻页最低价日历条（带左右步进按钮、无横向裁剪）、`含20kg托运` 隐藏费用一键重排、单程 / 往返切换、登机牌展开区 `¥50` 刻度心理目标价滑块、航司官网 / 携程 / 飞猪 / Google Flights 直达购票面板。
+- **仓库元信息补全**：通过 GitHub CLI 补全仓库 About 简介与 8 个主题标签（topics）。
+
 ## 后续提交规范 · Commit Convention
 
 后续实现按 AI 分工拆成独立提交，在提交说明前加 `[Codex]` 或 `[Antigravity]`，例如 `feat(backend): [Codex] add a flight provider`。每次迭代同步追加到本日志，记录变更范围、实际验证结果和待验证事项。涉及接口变更时，分别提交服务端与客户端实现，并记录双方采用的字段、请求头及错误语义。

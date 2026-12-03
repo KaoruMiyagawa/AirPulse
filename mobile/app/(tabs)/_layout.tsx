@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { AgentModal } from '../../src/components/AgentCapsule';
+import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { cardShadow } from '../../src/theme/tokens';
 
@@ -12,6 +14,7 @@ interface FloatingTabBarProps {
     index: number;
     routes: { key: string; name: string }[];
   };
+  onOpenAgent: () => void;
 }
 
 const ROUTE_PATHS: Record<string, '/' | '/boarding' | '/settings'> = {
@@ -29,10 +32,47 @@ const TAB_META: Record<
   settings: { label: '设置', icon: 'options-outline', activeIcon: 'options' },
 };
 
-function FloatingPillTabBar({ state }: FloatingTabBarProps) {
+function FloatingPillTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  const renderTab = (routeName: string) => {
+    const idx = state.routes.findIndex((r) => r.name === routeName);
+    const focused = state.index === idx;
+    const meta = TAB_META[routeName];
+    if (!meta) return null;
+
+    return (
+      <Pressable
+        key={routeName}
+        onPress={() => {
+          Haptics.selectionAsync();
+          if (!focused) {
+            router.navigate(ROUTE_PATHS[routeName] ?? '/');
+          }
+        }}
+        style={[
+          styles.tabItem,
+          focused && { backgroundColor: palette.accentSoft },
+        ]}
+      >
+        <Ionicons
+          name={focused ? meta.activeIcon : meta.icon}
+          size={17}
+          color={focused ? palette.text : palette.textMuted}
+        />
+        <Text
+          style={[
+            styles.tabLabel,
+            { color: focused ? palette.text : palette.textMuted },
+          ]}
+        >
+          {meta.label}
+        </Text>
+      </Pressable>
+    );
+  };
 
   return (
     <View
@@ -54,72 +94,72 @@ function FloatingPillTabBar({ state }: FloatingTabBarProps) {
           },
         ]}
       >
-        {state.routes.map((route, index) => {
-          const focused = state.index === index;
-          const meta = TAB_META[route.name] ?? {
-            label: route.name,
-            icon: 'ellipse-outline' as const,
-            activeIcon: 'ellipse' as const,
-          };
-          const iconName =
-            route.name === 'settings'
-              ? focused
-                ? 'options'
-                : 'options-outline'
-              : focused
-                ? meta.activeIcon
-                : meta.icon;
+        {renderTab('index')}
 
-          const onPress = () => {
-            Haptics.selectionAsync();
-            if (!focused) {
-              const target = ROUTE_PATHS[route.name] ?? '/';
-              router.navigate(target);
-            }
-          };
+        {/* Compact Center AI Agent Pill */}
+        <Pressable
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            onOpenAgent();
+          }}
+          style={[styles.agentCenterBtn, { backgroundColor: palette.capsuleBg }]}
+        >
+          <Ionicons name="sparkles" size={13} color={palette.radarArc} />
+          <Text style={[styles.agentCenterText, { color: palette.capsuleText }]}>Agent</Text>
+        </Pressable>
 
-          return (
-            <Pressable
-              key={route.key}
-              onPress={onPress}
-              style={[
-                styles.tabItem,
-                focused && { backgroundColor: palette.accentSoft },
-              ]}
-            >
-              <Ionicons
-                name={iconName}
-                size={18}
-                color={focused ? palette.text : palette.textMuted}
-              />
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { color: focused ? palette.text : palette.textMuted },
-                ]}
-              >
-                {meta.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {renderTab('boarding')}
+        {renderTab('settings')}
       </View>
     </View>
   );
 }
 
 export default function TabsLayout() {
+  const [agentOpen, setAgentOpen] = useState(false);
+  const { parseAndCreateWatch } = useAppStore();
+  const router = useRouter();
+
+  const handleAgentPrompt = async (prompt: string): Promise<string | null> => {
+    const res = await parseAndCreateWatch(prompt);
+    if (res.clarification) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return `需要补充：${res.clarification.join('、')}`;
+    }
+    if (res.watch) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const q = res.watch.query;
+      const targetTxt = res.watch.target_price ? `目标 ≤ ¥${res.watch.target_price}` : '智能低价提醒';
+      setTimeout(() => {
+        setAgentOpen(false);
+        router.navigate('/boarding');
+      }, 950);
+      return `已生成监控登机牌：${q.origin} → ${q.destination} (${q.date}) · ${targetTxt}`;
+    }
+    return null;
+  };
+
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-      }}
-      tabBar={(props) => <FloatingPillTabBar {...props} />}
-    >
-      <Tabs.Screen name="index" options={{ title: '雷达' }} />
-      <Tabs.Screen name="boarding" options={{ title: '登机牌' }} />
-      <Tabs.Screen name="settings" options={{ title: '设置' }} />
-    </Tabs>
+    <>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+        }}
+        tabBar={(props) => (
+          <FloatingPillTabBar state={props.state} onOpenAgent={() => setAgentOpen(true)} />
+        )}
+      >
+        <Tabs.Screen name="index" options={{ title: '雷达' }} />
+        <Tabs.Screen name="boarding" options={{ title: '登机牌' }} />
+        <Tabs.Screen name="settings" options={{ title: '设置' }} />
+      </Tabs>
+
+      <AgentModal
+        visible={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        onSubmitPrompt={handleAgentPrompt}
+      />
+    </>
   );
 }
 
@@ -137,20 +177,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    padding: 5,
-    gap: 4,
+    padding: 4,
+    gap: 3,
   },
   tabItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
     borderRadius: 999,
   },
   tabLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0.1,
+  },
+  agentCenterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 999,
+    marginHorizontal: 2,
+  },
+  agentCenterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

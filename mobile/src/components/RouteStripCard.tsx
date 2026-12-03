@@ -10,9 +10,11 @@ import {
   AIRLINE_MAP,
   AIRPORT_MAP,
   AIRPORTS,
+  formatCompactMD,
   formatIsoDate,
   formatShortDate,
   getAirportCity,
+  parseIsoDate,
 } from '../constants/aviation';
 import { useTheme } from '../theme/ThemeProvider';
 import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
@@ -22,12 +24,17 @@ interface RouteStripCardProps {
   origin: string;
   destination: string;
   date: string;
+  isRoundTrip: boolean;
+  returnDate: string;
   lowestOffer: TripOffer | null;
+  lowestDisplayPrice: number | null;
   offerCount: number;
   onChangeOrigin: (code: string) => void;
   onChangeDestination: (code: string) => void;
   onSwap: () => void;
   onChangeDate: (iso: string) => void;
+  onToggleRoundTrip: (next: boolean) => void;
+  onChangeReturnDate: (iso: string) => void;
   onWatchLowest: (offer: TripOffer) => void;
 }
 
@@ -35,16 +42,21 @@ export function RouteStripCard({
   origin,
   destination,
   date,
+  isRoundTrip,
+  returnDate,
   lowestOffer,
+  lowestDisplayPrice,
   offerCount,
   onChangeOrigin,
   onChangeDestination,
   onSwap,
   onChangeDate,
+  onToggleRoundTrip,
+  onChangeReturnDate,
   onWatchLowest,
 }: RouteStripCardProps) {
   const { palette } = useTheme();
-  const [pickerTarget, setPickerTarget] = useState<'origin' | 'destination' | 'date' | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'origin' | 'destination' | 'date' | 'returnDate' | null>(null);
   const rotation = useSharedValue(0);
 
   const swapAnimStyle = useAnimatedStyle(() => ({
@@ -59,6 +71,9 @@ export function RouteStripCard({
 
   const upcomingDates = Array.from({ length: 21 }, (_, idx) =>
     formatIsoDate(addDays(new Date(), idx + 1))
+  );
+  const returnDates = Array.from({ length: 14 }, (_, idx) =>
+    formatIsoDate(addDays(parseIsoDate(date), idx + 1))
   );
 
   const originAirport = AIRPORT_MAP[origin]?.airport ?? '';
@@ -79,25 +94,80 @@ export function RouteStripCard({
           },
         ]}
       >
-        {/* Top Row: Date + Offer Count */}
+        {/* Top Row: Trip Type + Date(s) */}
         <View style={styles.topMetaRow}>
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              setPickerTarget('date');
-            }}
-            style={[styles.datePill, { backgroundColor: palette.surfaceMuted }]}
-          >
-            <Ionicons name="calendar-outline" size={13} color={palette.textSecondary} />
-            <Text style={[styles.datePillText, tabularNums, { color: palette.text }]}>
-              {formatShortDate(date)}
-            </Text>
-            <Ionicons name="chevron-down" size={12} color={palette.textMuted} />
-          </Pressable>
+          <View style={[styles.tripToggle, { backgroundColor: palette.surfaceMuted }]}>
+            <Pressable
+              onPress={() => {
+                if (isRoundTrip) {
+                  Haptics.selectionAsync();
+                  onToggleRoundTrip(false);
+                }
+              }}
+              style={[
+                styles.tripBtn,
+                !isRoundTrip && { backgroundColor: palette.surface },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tripBtnText,
+                  { color: !isRoundTrip ? palette.text : palette.textMuted },
+                ]}
+              >
+                单程
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (!isRoundTrip) {
+                  Haptics.selectionAsync();
+                  onToggleRoundTrip(true);
+                }
+              }}
+              style={[
+                styles.tripBtn,
+                isRoundTrip && { backgroundColor: palette.surface },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tripBtnText,
+                  { color: isRoundTrip ? palette.text : palette.textMuted },
+                ]}
+              >
+                往返
+              </Text>
+            </Pressable>
+          </View>
 
-          <Text style={[styles.countText, tabularNums, { color: palette.textMuted }]}>
-            {offerCount > 0 ? `${offerCount} 个含税直飞` : '暂无航班'}
-          </Text>
+          <View style={styles.datesRight}>
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                setPickerTarget('date');
+              }}
+              style={[styles.datePill, { backgroundColor: palette.surfaceMuted }]}
+            >
+              <Text style={[styles.datePillText, tabularNums, { color: palette.text }]}>
+                {isRoundTrip ? `去 ${formatCompactMD(date)}` : formatShortDate(date)}
+              </Text>
+            </Pressable>
+
+            {isRoundTrip && (
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setPickerTarget('returnDate');
+                }}
+                style={[styles.datePill, { backgroundColor: palette.surfaceMuted }]}
+              >
+                <Text style={[styles.datePillText, tabularNums, { color: palette.radarArc }]}>
+                  返 {formatCompactMD(returnDate)}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {/* Flighty Great-Circle Route Arc */}
@@ -116,16 +186,16 @@ export function RouteStripCard({
           </Pressable>
 
           <View style={styles.arcCenter}>
-            <Svg width={116} height={38} viewBox="0 0 116 38">
+            <Svg width={108} height={38} viewBox="0 0 108 38">
               <Path
-                d="M 8 30 Q 58 -2 108 30"
+                d="M 8 30 Q 54 -2 100 30"
                 stroke={palette.borderStrong}
                 strokeWidth={1.4}
                 strokeDasharray="3 4"
                 fill="none"
               />
               <Circle cx={8} cy={30} r={3} fill={palette.radarArc} />
-              <Circle cx={108} cy={30} r={3} fill={palette.text} />
+              <Circle cx={100} cy={30} r={3} fill={palette.text} />
             </Svg>
 
             <Pressable
@@ -140,7 +210,11 @@ export function RouteStripCard({
               ]}
             >
               <Animated.View style={swapAnimStyle}>
-                <Ionicons name="airplane" size={14} color={palette.radarArc} />
+                <Ionicons
+                  name={isRoundTrip ? 'swap-horizontal' : 'airplane'}
+                  size={14}
+                  color={palette.radarArc}
+                />
               </Animated.View>
             </Pressable>
           </View>
@@ -160,18 +234,16 @@ export function RouteStripCard({
         </View>
 
         {/* Hero Lowest All-In Price Readout */}
-        {lowestOffer && (
+        {lowestOffer && lowestDisplayPrice !== null && (
           <View style={[styles.heroFooter, { borderTopColor: palette.hairline }]}>
             <View>
-              <View style={styles.heroPriceLabelRow}>
-                <Text style={[styles.heroPriceLabel, { color: palette.textMuted }]}>
-                  当前最低含税 · 含机建燃油
-                </Text>
-              </View>
+              <Text style={[styles.heroPriceLabel, { color: palette.textMuted }]}>
+                {isRoundTrip ? '往返最低含税 · 含机建燃油' : '单程最低含税 · 含机建燃油'} · {offerCount} 条直飞
+              </Text>
               <View style={styles.heroPriceRow}>
                 <RollingPrice
-                  value={lowestOffer.total_price}
-                  fontSize={36}
+                  value={lowestDisplayPrice}
+                  fontSize={34}
                   color={palette.text}
                   currencyColor={palette.textMuted}
                 />
@@ -216,10 +288,12 @@ export function RouteStripCard({
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: palette.text }]}>
                 {pickerTarget === 'origin'
-                  ? '选择出发机场'
+                  ? '选择出发城市 / 机场'
                   : pickerTarget === 'destination'
-                    ? '选择到达机场'
-                    : '选择出发日期'}
+                    ? '选择到达城市 / 机场'
+                    : pickerTarget === 'returnDate'
+                      ? '选择返程日期'
+                      : '选择出发日期'}
               </Text>
               <Pressable onPress={() => setPickerTarget(null)} hitSlop={12}>
                 <Ionicons name="close" size={20} color={palette.textMuted} />
@@ -227,9 +301,9 @@ export function RouteStripCard({
             </View>
 
             <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
-              {pickerTarget === 'date'
-                ? upcomingDates.map((iso) => {
-                    const active = iso === date;
+              {pickerTarget === 'date' || pickerTarget === 'returnDate'
+                ? (pickerTarget === 'returnDate' ? returnDates : upcomingDates).map((iso) => {
+                    const active = iso === (pickerTarget === 'returnDate' ? returnDate : date);
                     return (
                       <Pressable
                         key={iso}
@@ -242,7 +316,8 @@ export function RouteStripCard({
                         ]}
                         onPress={() => {
                           Haptics.selectionAsync();
-                          onChangeDate(iso);
+                          if (pickerTarget === 'returnDate') onChangeReturnDate(iso);
+                          else onChangeDate(iso);
                           setPickerTarget(null);
                         }}
                       >
@@ -302,6 +377,13 @@ export function RouteStripCard({
                           <Text style={[styles.optionPrimary, { color: palette.text }]}>
                             {ap.city}
                           </Text>
+                          {ap.isCityGroup && (
+                            <View style={[styles.cityGroupTag, { backgroundColor: palette.heroGlow }]}>
+                              <Text style={[styles.cityGroupText, { color: palette.radarArc }]}>
+                                同城多机场
+                              </Text>
+                            </View>
+                          )}
                         </View>
                         <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
                           {ap.airport}
@@ -322,37 +404,50 @@ const styles = StyleSheet.create({
     marginHorizontal: 18,
     borderRadius: 24,
     borderWidth: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 18,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 16,
   },
   topMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
+    marginBottom: 16,
+    gap: 8,
   },
-  datePill: {
+  tripToggle: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 2,
+  },
+  tripBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  tripBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  datesRight: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+  },
+  datePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
   },
   datePillText: {
     fontSize: 12,
     fontWeight: '600',
   },
-  countText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
   routeMain: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   endpointLeft: {
     flex: 1,
@@ -363,17 +458,17 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   iata: {
-    fontSize: 32,
+    fontSize: 31,
     fontWeight: '800',
     letterSpacing: -0.6,
   },
   city: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
     marginTop: 2,
   },
   arcCenter: {
-    width: 116,
+    width: 108,
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
@@ -390,23 +485,20 @@ const styles = StyleSheet.create({
   },
   heroFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 16,
+    paddingTop: 14,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  heroPriceLabelRow: {
-    marginBottom: 4,
-  },
   heroPriceLabel: {
     fontSize: 11,
     fontWeight: '600',
-    letterSpacing: 0.2,
+    marginBottom: 3,
   },
   heroPriceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 10,
+    gap: 8,
   },
   heroCarrier: {
     fontSize: 12,
@@ -417,7 +509,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 999,
   },
   heroWatchText: {
@@ -464,25 +556,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
   },
   optionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
   },
   optionCode: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
-    width: 44,
+    width: 40,
   },
   optionPrimary: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
   },
+  cityGroupTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  cityGroupText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
   optionSecondary: {
-    fontSize: 12,
+    fontSize: 11,
   },
 });
