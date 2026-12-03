@@ -1,96 +1,152 @@
-# AirPulse
+<div align="center">
 
-零广告、含税总价优先、带航空仪表盘触感交互的实时机票比价与 Agent 蹲守应用，架构预留火车等交通方式扩展。
+# ✦ AirPulse
 
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
-![Expo](https://img.shields.io/badge/Expo-000020?style=flat-square&logo=expo&logoColor=white)
-![React Native](https://img.shields.io/badge/React_Native-20232A?style=flat-square&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+**零广告、含税总价优先的「✈️ 机票 × 🚄 高铁」实时比价与 AI Agent 自动蹲守应用**
 
-## 核心特性 · Why AirPulse
+*Zero-ad, tax-inclusive Flight & High-Speed Rail radar with AI price-watch boarding passes — built with Expo React Native & FastAPI.*
 
-- **零广告，只看含税总价。** 以供应商报价中的 `total_price` 排序、去重和触发提醒，优先呈现含基建、燃油及适用税费的机票总价。MVP 查询单程、直飞、单成人经济舱，报价以供应商搜索时展示的金额为准。
-- **航司偏好白名单与混合数据源。** Mock 模式覆盖东航、南航、国航、春秋和全日空。Live 模式可并行接入 Amadeus Test 与 SerpApi Google Flights，保留同一航班的最低含税报价。国内航司定向插件和火车 Provider 可沿现有注册接口扩展。
-- **防止重复请求，控制数据和模型成本。** 搜索和定时蹲守共享 30 分钟 SQLite 缓存。规则引擎用 0 Token 计算历史最低价、30 天价格分位和环比跌幅，再判定低价告警。轻量 Agent 将自然语言转成监控规则，结合价格统计给出一句购票时机建议，并支持通过 `X-LLM-API-Key` 自带密钥（BYOK）。
-- **Flighty × Apple 极简仪表盘 × 物理触感。** 默认**极简纸白**主题（右上角一键切换深空暗黑），顶部大圆航线弧线 Hero 仪表卡、去噪分组报价列表、悬浮药丸底栏、航司磁吸胶囊、下拉雷达扫描、等宽翻牌价格、登机牌滑动撕票，以及带机械表冠刻度感的 30 天价格心跳曲线。
+<p>
+  <img src="https://img.shields.io/badge/Expo-SDK_58-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo" />
+  <img src="https://img.shields.io/badge/React_Native-Reanimated_4-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React Native" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/FastAPI-Python_3.11+-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/SQLite-30m_Cache-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
+</p>
 
-## 仓库结构与多 AI 协作 · Repository & Collaboration
+</div>
 
-```text
-AirPulse/
-├── backend/                  # Codex · FastAPI、比价、蹲守、Agent
-│   ├── providers/            # Mock、Amadeus Test、SerpApi 适配器
-│   └── tests/                # pytest
-├── mobile/                   # Antigravity · Expo / React Native 客户端
-│   ├── app/(tabs)/           # RADAR、BOARDING、SETTINGS
-│   └── src/                  # 触感组件、状态、API 客户端与主题
-├── README.md
-└── DEVLOG.md
+---
+
+## 为什么做 AirPulse · Why AirPulse
+
+传统 OTA 充斥着广告弹窗、捆绑搭售、裸价诱导（点进去才发现机建燃油 + 行李额贵出几百块）。**AirPulse** 把出行比价拉回最纯粹的本质：**只看含税到手总价、把 30 分钟后台蹲守做成实体登机牌、用一句话交给 AI Agent 盯着买点。**
+
+| 核心模块 | 体验亮点 |
+| :--- | :--- |
+| **✈️ 机票 × 🚄 高铁双模式雷达** | 顶部一键切换机票与高铁。机票覆盖 **16 家**国内外航司分组筛选、同城多机场（`SHA`/`TYO`/`BJS`/`OSA`）、单程/往返、**含 20kg 托运真实总价重排**；高铁覆盖复兴号 `G`/动车 `D`/城际 `C`/直达 `Z`/普快 `K` 及 **二等座/一等座/商务座** 实时翻牌调价。 |
+| **📅 5 日低价条 × 🔥 特价捡漏榜** | 雷达页内置 5 日等宽低价日历条，一眼锁定错峰最低出发日；独立 **捡漏** 页按近 30 天跌幅精选日韩亚太、国内错峰与周末往返好价。 |
+| **🎫 实体登机牌 × 30 天价格心跳** | 每个后台蹲守任务都是一张带打孔撕票线的实体票卡：**右滑重扫、左滑暂停/撕毁**；点开查看 30 天 SVG 价格心跳曲线（手指滑动带机械表冠刻度触感）、**¥50 刻度心理目标价滑块**与 **12306 / 航司官网直达购票**。 |
+| **✦ AI Agent × 0-Token 规则引擎** | 点击底部中央 `✦` 唤醒 Agent，一句自然语言（如 *“下周五上海坐高铁去北京，复兴号 600 内提醒”*）直接生成监控任务。后台用 **0 Token 规则引擎** 计算历史最低价、30 天分位与跌幅，仅在语义解析与购票建议时调用模型，支持 **BYOK** 自带 API Key。 |
+| **🫧 Apple 液态玻璃 × 120fps 手感** | **Flighty × Apple** 极简纸白 / 深空暗黑双主题一键切换、iOS 26 同款液态玻璃滑动透镜 5 键底栏，动效严格遵循 `animate-expo` 规范并内置 `ReduceMotion` 无障碍降级。 |
+
+---
+
+## 系统架构 · Architecture
+
+```mermaid
+flowchart LR
+  subgraph Mobile["Mobile · Expo React Native (TypeScript)"]
+    UI["Radar / Deals / Boarding / Settings<br/>Liquid Glass Dock · Reanimated 4 · Haptics"]
+    API["Typed API Client<br/>X-Device-Id · X-LLM-API-Key"]
+    UI --> API
+  end
+
+  subgraph Backend["Backend · FastAPI (Python 3.11+)"]
+    Router["REST API /api/v1/*"]
+    Cache["30m SQLite Shared Cache"]
+    Scheduler["APScheduler 30m Watch Scanner<br/>+ 0-Token Price Analyzer"]
+    Agent["Lightweight LLM Agent<br/>Parse Intent · Timing Advice"]
+    Router --> Cache
+    Router --> Agent
+    Scheduler --> Cache
+  end
+
+  subgraph Providers["Pluggable Transport Providers"]
+    Flight["Flight Providers<br/>Mock · Amadeus Test · SerpApi"]
+    Train["Rail Providers<br/>MockTrain (G/D/C/Z/K)"]
+    Push["Expo Push Service"]
+  end
+
+  API <--> Router
+  Cache --> Flight
+  Cache --> Train
+  Scheduler --> Push
 ```
 
-实现过程、职责与验证见 [协作日志](DEVLOG.md)。接口及数据行为见 [后端文档](backend/README.md)，移动端说明见 [移动端文档](mobile/README.md)。
+---
 
-## 5 分钟本地快速启动 · Quick Start
+## 3 分钟本地启动 · Quick Start
 
-### 1. 启动后端 · FastAPI
+### 方式一：仅预览移动端界面（无需配置后端，自带演示数据）
 
-从项目根目录运行，需 Python 3.11+。示例使用 PowerShell。
+```powershell
+cd mobile
+npm ci
+npx expo start --web --port 8081
+```
+
+打开 **http://127.0.0.1:8081**（桌面浏览器会自动居中渲染 `398×856` 手机画框；若开启了全局代理，请确保 `localhost`/`127.0.0.1` 走直连）。
+
+> **真机体验原生触感**：运行 `npx expo start` 后，手机安装 **Expo Go**（iOS 在 App Store 搜索 `Expo Go`，Android 在 [expo.dev/go](https://expo.dev/go) 下载 APK），同一 Wi-Fi 下扫码即可运行。
+
+### 方式二：完整联调 FastAPI 后端
+
+在项目根目录运行（需 Python 3.11+）：
 
 ```powershell
 python -m pip install -r backend/requirements-dev.txt
 Copy-Item backend/.env.example backend/.env
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
-模板默认设置 `PROVIDER_MODE=mock`，可直接查询演示航班。在同一台电脑打开 [OpenAPI 文档](http://127.0.0.1:8000/docs)。**真机通过局域网联调时，将上述启动参数改为 `--host 0.0.0.0`。**
+- 后端默认 `PROVIDER_MODE=mock`，即刻支持机票与高铁查询，访问 **http://127.0.0.1:8000/docs** 查看 OpenAPI 文档。
+- 在移动端 **设置 → 后端服务地址** 中填入 `http://<本机局域网IP>:8000` 并点击 **应用并测速**，顶部状态点变绿即切换为 `LIVE` 联调模式。
 
-在另一个终端验证后端。
+### 验证命令 · Verification
 
 ```powershell
+# 后端单元测试（13 pytest）
 python -m pytest backend/tests -q
-```
 
-### 2. 配置环境变量 · Environment
-
-复制 [无密钥配置模板](backend/.env.example) 后在本地 `backend/.env` 填写所需配置。
-
-| 环境变量或请求头 | 用途 |
-| --- | --- |
-| `PROVIDER_MODE` | `mock` 使用演示报价，`live` 启用已配置的聚合接口。 |
-| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | 成对设置，启用 Amadeus Test，数据范围由测试环境决定。 |
-| `SERPAPI_API_KEY` | 启用 SerpApi Google Flights。Live 模式至少配置一组机票源凭据。 |
-| `LLM_PROVIDER` / `LLM_MODEL` | 选择 `openai`、`deepseek` 或 `gemini`，并填入供应商支持的模型名。 |
-| `LLM_API_KEY` / `X-LLM-API-Key` | 配置服务器密钥，或在 Settings 填写自己的密钥。Agent 请求头优先。 |
-| `LLM_BASE_URL` | 可选，覆盖 OpenAI 兼容接口根地址，填写到 `/chat/completions` 的上一级。 |
-| `EXPO_ACCESS_TOKEN` | Expo 项目开启增强推送安全时使用。 |
-| `DATABASE_PATH` / `SCHEDULER_ENABLED` / `CORS_ORIGINS` | 可选，分别控制 SQLite 路径、自动扫描和 Web 联调来源。 |
-
-### 3. 连接移动端 · Expo
-
-另开终端，从根目录运行以下命令。Expo SDK 58 可使用 Node.js 22 LTS（22.13 或更新的 22.x）。
-
-```sh
+# 移动端类型检查与 ESLint（0 error / 0 warning）
 cd mobile
-npm ci
-npx expo start
+npx tsc --noEmit
+npx expo lint
 ```
 
-1. **真机 Expo Go（推荐，完整体验触感）**：让手机和电脑连接同一 Wi‑Fi，用兼容的 Expo Go 扫描终端二维码。[Expo 扫码启动](https://docs.expo.dev/get-started/start-developing/)
-2. **电脑浏览器直接预览**：运行 `npx expo start --web --port 8081` 后打开 `http://localhost:8081`，宽屏桌面端会自动以 `398 × 856` 居中手机画框渲染。
-3. 在 **设置 → 后端服务地址** 输入 `http://<电脑局域网 IP>:8000`，点 **应用并测速**。连接成功后，顶部指示灯变为绿色 `LIVE`。
-4. 离线时自动回退至移动端演示数据，监控记录不足两条时曲线也会填入演示样本。配置 LLM 后即可使用底部 Agent 指令胶囊解析和购票建议。
+---
+
+## 环境变量配置 · Environment
+
+复制 [backend/.env.example](backend/.env.example) 为 `backend/.env` 按需配置：
+
+| 变量 / 请求头 | 说明 |
+| :--- | :--- |
+| `PROVIDER_MODE` | `mock`（内置机票与高铁演示源）或 `live`（启用已配置的外部聚合源）。 |
+| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | 成对配置，启用 Amadeus Test 机票源。 |
+| `SERPAPI_API_KEY` | 启用 SerpApi Google Flights 机票源。 |
+| `LLM_PROVIDER` / `LLM_MODEL` | 支持 `openai`、`deepseek`、`gemini` 及兼容接口模型名。 |
+| `LLM_API_KEY` / `X-LLM-API-Key` | 服务端密钥或移动端 **设置** 页 BYOK 密钥（请求头优先，本地 SecureStore 加密保存）。 |
+| `LLM_BASE_URL` | 可选，自定义 OpenAI 兼容网关根地址。 |
+| `EXPO_ACCESS_TOKEN` | 可选，Expo Push 增强鉴权令牌。 |
+
+---
+
+## 仓库结构 · Repository Structure
+
+```text
+AirPulse/
+├── backend/                  # FastAPI 后端（比价、缓存、定时巡检、规则分析、Agent）
+│   ├── providers/            # MockFlight / MockTrain / Amadeus / SerpApi 适配器
+│   ├── tests/                # pytest 单元测试
+│   └── README.md             # 后端接口与数据契约说明
+├── mobile/                   # Expo React Native 客户端
+│   ├── app/(tabs)/           # 雷达 · 捡漏 · 登机牌 · 设置 + 液态玻璃 5 键底栏
+│   ├── src/                  # 触感组件、动效规范、铁路/航司常量、API Client 与主题
+│   └── README.md             # 移动端架构与运行说明
+├── DEVLOG.md                 # 多 AI（Codex + Antigravity）完整迭代协作日志
+└── README.md
+```
+
+---
 
 ## 路线图 · Roadmap
 
-- [x] MVP 后端，包含比价、缓存、蹲守、Agent 和 Expo 推送请求。
-- [x] 移动端三页与触感 UI（Flighty × Apple 极简纸白 + 深空暗黑双主题）。
-- [x] 前后端契约对齐，包含设备 UUID、BYOK 和监控历史。
-- [x] ESLint 零告警规范化与 Web 手机画框预览适配。
-- [x] 前后 ±3 天最低价日历条与含托运行李真实总价排序。
-- [x] 同城多机场（SHA/PVG、HND/NRT）与往返组合比价。
-- [x] 登机牌自定义目标价滑块与直达购票深链。
-- [x] 扩展火车 / 高铁 Provider 与移动端 `✈️ 机票 | 🚄 火车` 双模式（支持席别切换与 12306 直达）。
-- [ ] 使用真实凭据实测聚合源与报价覆盖。
-- [ ] 完成真机推送配置、打包与送达验证。
-- [ ] 增加国内航司定向 Provider 与真实 12306 实时余票源。
+- [x] FastAPI 核心后端：含税排序、30 分钟 SQLite 共享缓存、APScheduler 巡检、0-Token 规则引擎与 Agent
+- [x] 移动端 **Flighty × Apple** 极简纸白 / 深空暗黑双主题与 **iOS 26 液态玻璃** 5 键底栏
+- [x] **16 家航司**分组筛选、同城多机场、单程/往返、5 日低价条与 **含 20kg 托运** 一键重排
+- [x] **特价捡漏榜**、登机牌 **¥50 刻度目标价滑块**、30 天心跳曲线与航司官网 / 12306 直达购票
+- [x] **火车 & 高铁** 全栈打通（`MockTrainProvider` + `G/D/C/Z/K` 车型 + 二等/一等/商务座实时调价）
+- [ ] 接入真实 12306 余票数据源与国内航司直连 Provider
+- [ ] 使用真实凭据完成 Amadeus / SerpApi 生产级实测与 EAS 真机推送打包验证
