@@ -150,8 +150,8 @@ export function PriceHeartbeatChart({
           <Svg width={chartWidth} height={CHART_HEIGHT}>
             <Defs>
               <LinearGradient id="airpulseArea" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor={palette.accent} stopOpacity={0.24} />
-                <Stop offset="100%" stopColor={palette.accent} stopOpacity={0} />
+                <Stop offset="0%" stopColor={palette.radarArc} stopOpacity={0.20} />
+                <Stop offset="100%" stopColor={palette.radarArc} stopOpacity={0} />
               </LinearGradient>
             </Defs>
 
@@ -165,7 +165,7 @@ export function PriceHeartbeatChart({
                 stroke={palette.success}
                 strokeWidth={1}
                 strokeDasharray="4 4"
-                opacity={0.7}
+                opacity={0.75}
               />
             )}
 
@@ -177,7 +177,7 @@ export function PriceHeartbeatChart({
               <Path
                 d={geometry.linePath}
                 fill="none"
-                stroke={palette.accent}
+                stroke={palette.radarArc}
                 strokeWidth={2.2}
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -199,16 +199,16 @@ export function PriceHeartbeatChart({
                 <Circle
                   cx={activePoint.x}
                   cy={activePoint.y}
-                  r={7}
-                  fill={palette.accentSoft}
+                  r={8}
+                  fill={palette.heroGlow}
                 />
                 <Circle
                   cx={activePoint.x}
                   cy={activePoint.y}
-                  r={3.8}
-                  fill={palette.accent}
+                  r={4}
+                  fill={palette.radarArc}
                   stroke={palette.surface}
-                  strokeWidth={1.6}
+                  strokeWidth={1.8}
                 />
               </>
             )}

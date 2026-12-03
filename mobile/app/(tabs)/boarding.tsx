@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BoardingPassCard } from '../../src/components/BoardingPassCard';
 import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { tabularNums } from '../../src/theme/tokens';
+import { cardShadow, tabularNums } from '../../src/theme/tokens';
 
 export default function BoardingScreen() {
   const { palette } = useTheme();
@@ -34,10 +34,11 @@ export default function BoardingScreen() {
           }}
           style={[
             styles.addBtn,
+            cardShadow(palette),
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}
         >
-          <Ionicons name="add" size={16} color={palette.accent} />
+          <Ionicons name="add" size={16} color={palette.radarArc} />
           <Text style={[styles.addBtnText, { color: palette.text }]}>新增航线</Text>
         </Pressable>
       </View>
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   listContent: {
-    paddingBottom: 32,
+    paddingBottom: 112,
   },
   emptyCard: {
     marginHorizontal: 16,

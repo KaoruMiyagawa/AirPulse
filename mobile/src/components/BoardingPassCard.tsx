@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { EnrichedWatch } from '../api/types';
 import { AIRLINE_MAP, formatShortDate, getAirportCity } from '../constants/aviation';
 import { useTheme } from '../theme/ThemeProvider';
-import { SPRING_SNAPPY, tabularNums } from '../theme/tokens';
+import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
 import { PriceHeartbeatChart } from './PriceHeartbeatChart';
 
 interface BoardingPassCardProps {
@@ -109,7 +109,7 @@ export function BoardingPassCard({
       {/* Background Swipe Reveal Layer */}
       <View style={styles.underlay}>
         {/* Left reveal (triggered on right swipe) */}
-        <View style={[styles.leftReveal, { backgroundColor: palette.accent }]}>
+        <View style={[styles.leftReveal, { backgroundColor: palette.radarArc }]}>
           <Ionicons name="radio" size={18} color="#FFFFFF" />
           <Text style={styles.revealText}>松手立即重扫</Text>
         </View>
@@ -120,7 +120,7 @@ export function BoardingPassCard({
             style={[styles.actionBtn, { backgroundColor: palette.warning }]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              translateX.value = withSpring(0, SPRING_SNAPPY);
+              translateX.set(withSpring(0, SPRING_SNAPPY));
               onToggleActive(watch.id);
             }}
           >
@@ -131,7 +131,7 @@ export function BoardingPassCard({
           <Pressable
             style={[styles.actionBtn, { backgroundColor: palette.danger }]}
             onPress={() => {
-              translateX.value = withSpring(0, SPRING_SNAPPY);
+              translateX.set(withSpring(0, SPRING_SNAPPY));
               triggerDelete();
             }}
           >
@@ -146,6 +146,7 @@ export function BoardingPassCard({
         <Animated.View
           style={[
             styles.ticket,
+            cardShadow(palette),
             cardStyle,
             {
               backgroundColor: palette.surface,
@@ -157,8 +158,8 @@ export function BoardingPassCard({
           <Pressable
             onPress={() => {
               Haptics.selectionAsync();
-              if (translateX.value !== 0) {
-                translateX.value = withSpring(0, SPRING_SNAPPY);
+              if (translateX.get() !== 0) {
+                translateX.set(withSpring(0, SPRING_SNAPPY));
                 return;
               }
               setExpanded((prev) => !prev);

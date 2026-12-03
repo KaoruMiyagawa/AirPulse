@@ -29,6 +29,16 @@
 
 发布前的干净安装复核发现 `react-dom` 与 React 的 peer dependency 冲突，按 Expo SDK 58 将两者对齐到 `19.3.0`。随后在干净目录内通过 `npm ci` 和 `npx tsc --noEmit`，并用 `npx expo export --platform ios` 由 Metro 打包 1,911 个模块并导出 iOS Hermes bundle。Metro 记录覆盖 JavaScript 与资源打包，原生签名和推送送达留在后续阶段。
 
+## Stage 3 [Antigravity] · ESLint 清零、Flighty × Apple 视觉重构与 Web 手机画框预览
+
+- **工程与代码质量清零**：配置 `mobile/eslint.config.js`（`eslint-config-expo`），修复全部 7 个 ESLint 错误与 5 个警告，包括 `useEffect` 异步竞态清理、Reanimated v4 `SharedValue.get()` / `.set()` 不可变规则合规、`expo-notifications` 命名导入及 `T[]` 数组类型规范。
+- **Flighty × Apple 极简纸白视觉重构**：
+  - 默认主题切换为**极简纸白**（`#F5F5F3` 陶瓷纸白底色 + 纯白轻阴影卡片），右上角增加太阳/月亮一键切换深空暗黑。
+  - `RouteStripCard` 升级为大圆航线弧线 Hero 仪表卡，集成了超大 `tabular-nums` 翻牌最低含税价与一键蹲守。
+  - `OfferCard` 改为去噪后的 Apple 分组报价列表，`app/(tabs)/_layout.tsx` 升级为底部居中悬浮半透明药丸 Dock。
+- **桌面浏览器预览适配**：安装 `react-dom` 与 `react-native-web`，在 `notifications.ts` 做好 Web 平台降级保护，并在 `app/_layout.tsx` 为宽屏桌面浏览器自动包裹 `398 × 856` 居中圆角手机画框（真机保持全屏）。
+- **验证记录**：`npx tsc --noEmit` 与 `npx expo lint` 均 0 error / 0 warning；`npx expo export --platform ios`（1,911 modules）与 `http://localhost:8081` 浏览器双页渲染验证通过。
+
 ## 后续提交规范 · Commit Convention
 
 后续实现按 AI 分工拆成独立提交，在提交说明前加 `[Codex]` 或 `[Antigravity]`，例如 `feat(backend): [Codex] add a flight provider`。每次迭代同步追加到本日志，记录变更范围、实际验证结果和待验证事项。涉及接口变更时，分别提交服务端与客户端实现，并记录双方采用的字段、请求头及错误语义。

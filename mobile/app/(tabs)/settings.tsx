@@ -17,10 +17,10 @@ import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { tabularNums, ThemeMode } from '../../src/theme/tokens';
 
-const THEME_OPTIONS: Array<{ mode: ThemeMode; label: string }> = [
-  { mode: 'system', label: '跟随系统' },
+const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: 'light', label: '极简纸白' },
-  { mode: 'dark', label: '驾驶舱暗黑' },
+  { mode: 'dark', label: '深空暗黑' },
+  { mode: 'system', label: '跟随系统' },
 ];
 
 const URL_PRESETS = [
@@ -177,7 +177,7 @@ export default function SettingsScreen() {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 setNotificationsEnabled(v);
               }}
-              trackColor={{ false: palette.borderStrong, true: palette.accent }}
+              trackColor={{ false: palette.borderStrong, true: palette.radarArc }}
               thumbColor="#FFFFFF"
             />
           </View>
@@ -306,7 +306,7 @@ export default function SettingsScreen() {
             <Pressable
               onPress={() => handleSaveAndPing()}
               disabled={testing}
-              style={[styles.primaryBtn, { backgroundColor: palette.accent }]}
+              style={[styles.primaryBtn, { backgroundColor: palette.radarArc }]}
             >
               {testing ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 116,
   },
   sectionTitle: {
     fontSize: 11,

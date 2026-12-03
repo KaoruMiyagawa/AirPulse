@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import Animated, { FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
+import { cardShadow } from '../theme/tokens';
 
 interface AgentCapsuleProps {
   onSubmitPrompt: (prompt: string) => Promise<string | null>;
@@ -58,10 +59,11 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
           exiting={FadeOutDown.duration(180)}
           style={[
             styles.toast,
-            { backgroundColor: palette.surfaceElevated, borderColor: palette.accent },
+            cardShadow(palette),
+            { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
           ]}
         >
-          <Ionicons name="checkmark-circle" size={15} color={palette.success} />
+          <Ionicons name="checkmark-circle" size={16} color={palette.success} />
           <Text style={[styles.toastText, { color: palette.text }]} numberOfLines={2}>
             {feedback}
           </Text>
@@ -76,6 +78,7 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
               onPress={() => handleSend(q)}
               style={[
                 styles.chip,
+                cardShadow(palette),
                 { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
               ]}
             >
@@ -90,15 +93,15 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
       <View
         style={[
           styles.capsule,
+          cardShadow(palette),
           {
             backgroundColor: palette.capsuleBg,
-            borderColor: focused ? palette.accent : palette.borderStrong,
-            shadowColor: palette.shadowColor,
+            borderColor: focused ? palette.radarArc : palette.border,
           },
         ]}
       >
-        <View style={[styles.sparkBadge, { backgroundColor: palette.accent }]}>
-          <Ionicons name="sparkles" size={13} color="#FFFFFF" />
+        <View style={[styles.sparkBadge, { backgroundColor: palette.radarArc }]}>
+          <Ionicons name="sparkles" size={12} color="#FFFFFF" />
         </View>
 
         <TextInput
@@ -111,9 +114,9 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
           onBlur={() => setFocused(false)}
           onSubmitEditing={() => handleSend()}
           returnKeyType="send"
-          placeholder="对 Agent 说：下周五上海飞东京，只看东航，2000 内提醒"
-          placeholderTextColor="rgba(242, 244, 248, 0.48)"
-          style={styles.input}
+          placeholder="对 Agent 说：下周五上海飞东京，2000 内提醒"
+          placeholderTextColor={palette.capsulePlaceholder}
+          style={[styles.input, { color: palette.capsuleText }]}
         />
 
         <Pressable
@@ -122,14 +125,14 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
           style={[
             styles.sendBtn,
             {
-              backgroundColor: text.trim() ? palette.accent : 'rgba(255,255,255,0.12)',
+              backgroundColor: text.trim() ? palette.radarArc : 'rgba(255,255,255,0.12)',
             },
           ]}
         >
           {busy ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
-            <Ionicons name="arrow-up" size={16} color="#FFFFFF" />
+            <Ionicons name="arrow-up" size={15} color="#FFFFFF" />
           )}
         </Pressable>
       </View>
@@ -139,16 +142,15 @@ export function AgentCapsule({ onSubmitPrompt }: AgentCapsuleProps) {
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 14,
-    paddingBottom: 10,
+    paddingHorizontal: 18,
   },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
     borderWidth: 1,
     marginBottom: 8,
   },
@@ -162,9 +164,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 14,
     borderWidth: 1,
   },
   chipText: {
@@ -179,11 +181,7 @@ const styles = StyleSheet.create({
     paddingLeft: 8,
     paddingRight: 6,
     paddingVertical: 6,
-    gap: 8,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
-    elevation: 8,
+    gap: 9,
   },
   sparkBadge: {
     width: 28,
@@ -194,14 +192,13 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#F2F4F8',
     fontSize: 13,
     paddingVertical: 6,
   },
   sendBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },

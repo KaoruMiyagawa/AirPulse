@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -27,18 +27,13 @@ import { RouteStripCard } from '../../src/components/RouteStripCard';
 import { addDays, formatIsoDate } from '../../src/constants/aviation';
 import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { SPRING_SNAPPY, tabularNums } from '../../src/theme/tokens';
+import { cardShadow, SPRING_SNAPPY } from '../../src/theme/tokens';
 
 export default function RadarScreen() {
-  const { palette } = useTheme();
+  const { palette, isDark, toggleLightDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {
-    preferredAirlines,
-    isBackendOnline,
-    searchFlights,
-    addWatch,
-    parseAndCreateWatch,
-  } = useAppStore();
+  const { isBackendOnline, searchFlights, addWatch, parseAndCreateWatch } = useAppStore();
 
   const [origin, setOrigin] = useState('PVG');
   const [destination, setDestination] = useState('NRT');
@@ -53,14 +48,6 @@ export default function RadarScreen() {
   const pullDistance = useSharedValue(0);
   const scrollY = useSharedValue(0);
   const thresholdCrossed = useSharedValue(false);
-  const initializedRef = useRef(false);
-
-  // Sync initial preferred airlines once
-  useEffect(() => {
-    if (!initializedRef.current && preferredAirlines.length > 0) {
-      initializedRef.current = true;
-    }
-  }, [preferredAirlines]);
 
   const runScan = useCallback(
     async (
@@ -84,7 +71,7 @@ export default function RadarScreen() {
         setOffers(result.offers);
         const now = new Date();
         setLastUpdated(
-          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
         );
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } finally {
@@ -96,8 +83,27 @@ export default function RadarScreen() {
   );
 
   useEffect(() => {
-    runScan(origin, destination, date, selectedAirlines);
-  }, [origin, destination, date, selectedAirlines, runScan]);
+    let cancelled = false;
+    const loadOffers = async () => {
+      const { result } = await searchFlights({
+        transport_type: 'flight',
+        origin,
+        destination,
+        date,
+        airlines: selectedAirlines,
+      });
+      if (cancelled) return;
+      setOffers(result.offers);
+      const now = new Date();
+      setLastUpdated(
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      );
+    };
+    void loadOffers();
+    return () => {
+      cancelled = true;
+    };
+  }, [origin, destination, date, selectedAirlines, searchFlights]);
 
   const triggerThresholdHaptic = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -180,54 +186,67 @@ export default function RadarScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const q = res.watch.query;
       const targetTxt = res.watch.target_price ? `目标 ≤ ¥${res.watch.target_price}` : '智能低价提醒';
-      return `已创建登机牌监控：${q.origin}→${q.destination} (${q.date}) · ${targetTxt}`;
+      return `已创建登机牌监控：${q.origin} → ${q.destination} (${q.date}) · ${targetTxt}`;
     }
     return null;
   };
 
-  const lowestPrice = offers.length > 0 ? Math.min(...offers.map((o) => o.total_price)) : null;
+  const lowestOffer = offers.length > 0 ? offers[0] : null;
+  const dockOffset = Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 12) + 64;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 6 : 0}
       >
-        {/* Top Cockpit Header */}
+        {/* Minimal Editorial Header */}
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <Text style={[styles.brand, { color: palette.text }]}>AIRPULSE</Text>
+            <Text style={[styles.brand, { color: palette.text }]}>AirPulse</Text>
             <View
               style={[
                 styles.statusDot,
                 { backgroundColor: isBackendOnline ? palette.success : palette.warning },
               ]}
             />
-            <Text style={[styles.statusLabel, tabularNums, { color: palette.textMuted }]}>
-              {isBackendOnline ? 'LIVE' : 'DEMO'}
-            </Text>
           </View>
 
-          {/* Transport Switch Capsule */}
-          <View
-            style={[
-              styles.modeCapsule,
-              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-            ]}
-          >
-            <View style={[styles.modePillActive, { backgroundColor: palette.surface }]}>
-              <Text style={[styles.modeTextActive, { color: palette.text }]}>✈️ 机票</Text>
-            </View>
-            <Pressable
-              style={styles.modePillDisabled}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setTrainHint(true);
-                setTimeout(() => setTrainHint(false), 1800);
-              }}
+          <View style={styles.headerRight}>
+            <View
+              style={[
+                styles.modeCapsule,
+                { backgroundColor: palette.surfaceMuted },
+              ]}
             >
-              <Text style={[styles.modeTextDisabled, { color: palette.textMuted }]}>🚄 火车</Text>
+              <View style={[styles.modePillActive, { backgroundColor: palette.surface }]}>
+                <Text style={[styles.modeTextActive, { color: palette.text }]}>✈️ 机票</Text>
+              </View>
+              <Pressable
+                style={styles.modePillDisabled}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setTrainHint(true);
+                  setTimeout(() => setTrainHint(false), 1800);
+                }}
+              >
+                <Text style={[styles.modeTextDisabled, { color: palette.textMuted }]}>🚄 火车</Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                toggleLightDark();
+              }}
+              style={[styles.themeBtn, { backgroundColor: palette.surfaceMuted }]}
+              hitSlop={8}
+            >
+              <Ionicons
+                name={isDark ? 'sunny-outline' : 'moon-outline'}
+                size={15}
+                color={palette.textSecondary}
+              />
             </Pressable>
           </View>
         </View>
@@ -235,32 +254,16 @@ export default function RadarScreen() {
         {trainHint && (
           <View style={styles.hintWrap}>
             <Text style={[styles.hintText, { color: palette.textMuted }]}>
-              高铁动车雷达通道即将上线 · 当前仅启用机票底价扫描
+              高铁通道即将上线 · 当前仅启用机票底价扫描
             </Text>
           </View>
         )}
 
-        {/* Airline Magnetic Capsule Bar */}
-        <View style={styles.airlinesWrap}>
-          <AirlineCapsules selected={selectedAirlines} onToggle={handleToggleAirline} />
-        </View>
-
-        {/* Route One-Line Card */}
-        <RouteStripCard
-          origin={origin}
-          destination={destination}
-          date={date}
-          onChangeOrigin={setOrigin}
-          onChangeDestination={setDestination}
-          onSwap={handleSwap}
-          onChangeDate={setDate}
-        />
-
-        {/* Pull-to-Scan Radar Area + Results */}
+        {/* Pull-to-Scan Scroll Area */}
         <GestureDetector gesture={pullGesture}>
           <Animated.ScrollView
             style={styles.flex}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: dockOffset + 76 }]}
             showsVerticalScrollIndicator={false}
             onScroll={scrollHandler}
             scrollEventThrottle={16}
@@ -271,54 +274,86 @@ export default function RadarScreen() {
               readyToRelease={readyToRelease}
             />
 
-            {/* Results Metadata Bar */}
-            <View style={styles.metaBar}>
-              <Text style={[styles.metaLeft, tabularNums, { color: palette.textMuted }]}>
-                {offers.length} 条含税航线 {lastUpdated ? `· ${lastUpdated}` : ''}
+            {/* Hero Flight-Path Instrument */}
+            <RouteStripCard
+              origin={origin}
+              destination={destination}
+              date={date}
+              lowestOffer={lowestOffer}
+              offerCount={offers.length}
+              onChangeOrigin={setOrigin}
+              onChangeDestination={setDestination}
+              onSwap={handleSwap}
+              onChangeDate={setDate}
+              onWatchLowest={handlePinWatch}
+            />
+
+            {/* Airline Filter Capsules */}
+            <View style={styles.airlinesWrap}>
+              <AirlineCapsules selected={selectedAirlines} onToggle={handleToggleAirline} />
+            </View>
+
+            {/* Section Header */}
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: palette.textMuted }]}>
+                全部直飞报价{lastUpdated ? ` · 更新于 ${lastUpdated}` : ''}
               </Text>
               <Pressable
-                style={styles.manualScanBtn}
+                style={styles.scanLink}
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                   runScan();
                 }}
               >
-                <Ionicons name="refresh" size={13} color={palette.accent} />
-                <Text style={[styles.manualScanText, { color: palette.accent }]}>雷达重扫</Text>
+                <Ionicons name="refresh" size={12} color={palette.radarArc} />
+                <Text style={[styles.scanLinkText, { color: palette.radarArc }]}>重扫</Text>
               </Pressable>
             </View>
 
+            {/* Grouped Elevated Flight List */}
             {offers.length === 0 && !isScanning ? (
               <View
                 style={[
                   styles.emptyBox,
+                  cardShadow(palette),
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}
               >
                 <Ionicons name="airplane-outline" size={24} color={palette.textMuted} />
                 <Text style={[styles.emptyTitle, { color: palette.text }]}>
-                  当前筛选航司暂无直飞报价
+                  当前筛选航司暂无直飞
                 </Text>
                 <Text style={[styles.emptySub, { color: palette.textMuted }]}>
-                  点选上方航司胶囊放宽筛选，或下拉雷达重新扫描
+                  取消部分航司筛选或下拉刷新雷达
                 </Text>
               </View>
             ) : (
-              offers.map((offer, idx) => (
-                <OfferCard
-                  key={`${offer.flight_no}-${offer.carrier_code}-${idx}`}
-                  offer={offer}
-                  index={idx}
-                  isLowest={lowestPrice !== null && offer.total_price === lowestPrice}
-                  onPinWatch={handlePinWatch}
-                />
-              ))
+              <View
+                style={[
+                  styles.listCard,
+                  cardShadow(palette),
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                {offers.map((offer, idx) => (
+                  <OfferCard
+                    key={`${offer.flight_no}-${offer.carrier_code}-${idx}`}
+                    offer={offer}
+                    index={idx}
+                    isLowest={lowestOffer !== null && offer.total_price === lowestOffer.total_price}
+                    isLast={idx === offers.length - 1}
+                    onPinWatch={handlePinWatch}
+                  />
+                ))}
+              </View>
             )}
           </Animated.ScrollView>
         </GestureDetector>
 
-        {/* Floating Bottom Agent Command Capsule */}
-        <AgentCapsule onSubmitPrompt={handleAgentPrompt} />
+        {/* Floating Agent Command Capsule above Pill Dock */}
+        <View style={[styles.agentFloat, { bottom: dockOffset }]}>
+          <AgentCapsule onSubmitPrompt={handleAgentPrompt} />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -335,97 +370,109 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 10,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   brand: {
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 1.8,
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    marginLeft: 2,
+    marginTop: 2,
   },
-  statusLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   modeCapsule: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 999,
-    borderWidth: 1,
     padding: 3,
   },
   modePillActive: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
   modeTextActive: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   modePillDisabled: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 5,
-    opacity: 0.55,
+    opacity: 0.5,
   },
   modeTextDisabled: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
+  },
+  themeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   hintWrap: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 22,
     paddingBottom: 6,
   },
   hintText: {
     fontSize: 11,
     fontWeight: '500',
   },
-  airlinesWrap: {
-    marginBottom: 10,
-  },
   scrollContent: {
-    paddingBottom: 24,
+    paddingTop: 4,
   },
-  metaBar: {
+  airlinesWrap: {
+    marginTop: 16,
+    marginBottom: 18,
+  },
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingHorizontal: 22,
+    marginBottom: 10,
   },
-  metaLeft: {
-    fontSize: 11,
+  sectionTitle: {
+    fontSize: 12,
     fontWeight: '600',
+    letterSpacing: 0.2,
   },
-  manualScanBtn: {
+  scanLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  manualScanText: {
-    fontSize: 11,
-    fontWeight: '700',
+  scanLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  listCard: {
+    marginHorizontal: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   emptyBox: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 16,
+    marginHorizontal: 18,
+    borderRadius: 22,
     borderWidth: 1,
-    padding: 28,
+    padding: 32,
     alignItems: 'center',
     gap: 6,
   },
@@ -437,5 +484,10 @@ const styles = StyleSheet.create({
   emptySub: {
     fontSize: 12,
     textAlign: 'center',
+  },
+  agentFloat: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
 });

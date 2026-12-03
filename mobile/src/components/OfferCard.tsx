@@ -1,7 +1,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { TripOffer } from '../api/types';
 import { AIRLINE_MAP, formatDuration, formatTimeHM } from '../constants/aviation';
@@ -13,47 +19,48 @@ interface OfferCardProps {
   offer: TripOffer;
   index: number;
   isLowest: boolean;
+  isLast: boolean;
   onPinWatch: (offer: TripOffer) => void;
 }
 
-export function OfferCard({ offer, index, isLowest, onPinWatch }: OfferCardProps) {
+export function OfferCard({ offer, index, isLowest, isLast, onPinWatch }: OfferCardProps) {
   const { palette } = useTheme();
   const scale = useSharedValue(1);
   const airline = AIRLINE_MAP[offer.carrier_code];
 
-  const cardAnim = useAnimatedStyle(() => ({
+  const rowAnim = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
   const handleWatch = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    scale.value = withSpring(0.97, SPRING_SNAPPY, () => {
-      scale.value = withSpring(1, SPRING_SNAPPY);
-    });
+    scale.set(
+      withSequence(withSpring(0.98, SPRING_SNAPPY), withSpring(1, SPRING_SNAPPY))
+    );
     onPinWatch(offer);
   };
 
   return (
     <Animated.View
-      entering={FadeInDown.delay(index * 45).springify().damping(20).stiffness(220)}
-      style={cardAnim}
+      entering={FadeInDown.delay(index * 40).springify().damping(22).stiffness(220)}
+      style={rowAnim}
     >
       <View
         style={[
-          styles.card,
-          {
-            backgroundColor: palette.surface,
-            borderColor: isLowest ? palette.accent : palette.border,
+          styles.row,
+          !isLast && {
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: palette.hairline,
           },
         ]}
       >
-        {/* Top metadata line */}
-        <View style={styles.topRow}>
-          <View style={styles.carrierRow}>
+        <View style={styles.leftCol}>
+          {/* Carrier & Flight No */}
+          <View style={styles.carrierLine}>
             <View
               style={[
                 styles.dot,
-                { backgroundColor: airline?.dotColor ?? palette.accent },
+                { backgroundColor: airline?.dotColor ?? palette.radarArc },
               ]}
             />
             <Text style={[styles.carrierName, { color: palette.text }]}>
@@ -63,63 +70,48 @@ export function OfferCard({ offer, index, isLowest, onPinWatch }: OfferCardProps
               {offer.flight_no}
             </Text>
             {isLowest && (
-              <View style={[styles.lowestPill, { backgroundColor: palette.accentSoft }]}>
-                <Text style={[styles.lowestText, { color: palette.accent }]}>最低含税</Text>
-              </View>
+              <Text style={[styles.lowestTag, { color: palette.success }]}>· 最低</Text>
             )}
           </View>
 
-          <Pressable
-            onPress={handleWatch}
-            style={[
-              styles.watchBtn,
-              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-            ]}
-            hitSlop={8}
-          >
-            <Ionicons name="radio-outline" size={13} color={palette.text} />
-            <Text style={[styles.watchText, { color: palette.text }]}>蹲守</Text>
-          </Pressable>
+          {/* Clean Time Pair */}
+          <View style={styles.timeLine}>
+            <Text style={[styles.time, tabularNums, { color: palette.text }]}>
+              {formatTimeHM(offer.depart_at)}
+            </Text>
+            <Text style={[styles.arrow, { color: palette.textMuted }]}>→</Text>
+            <Text style={[styles.time, tabularNums, { color: palette.text }]}>
+              {formatTimeHM(offer.arrive_at)}
+            </Text>
+            <Text style={[styles.duration, tabularNums, { color: palette.textMuted }]}>
+              {formatDuration(offer.depart_at, offer.arrive_at)}
+            </Text>
+          </View>
+
+          {/* Quiet Tax Breakdown */}
+          <Text style={[styles.taxLine, tabularNums, { color: palette.textMuted }]}>
+            含机建燃油
+            {offer.base_price !== null && offer.tax_fee !== null
+              ? ` · 票价 ¥${Math.round(offer.base_price)} + 税费 ¥${Math.round(offer.tax_fee)}`
+              : ''}
+          </Text>
         </View>
 
-        {/* Main instrument body */}
-        <View style={styles.bodyRow}>
-          <View style={styles.timeBlock}>
-            <View style={styles.timePair}>
-              <Text style={[styles.time, tabularNums, { color: palette.text }]}>
-                {formatTimeHM(offer.depart_at)}
-              </Text>
-              <View style={styles.arcWrap}>
-                <View style={[styles.arcLine, { backgroundColor: palette.borderStrong }]} />
-                <Text style={[styles.duration, tabularNums, { color: palette.textMuted }]}>
-                  {formatDuration(offer.depart_at, offer.arrive_at)}
-                </Text>
-              </View>
-              <Text style={[styles.time, tabularNums, { color: palette.text }]}>
-                {formatTimeHM(offer.arrive_at)}
-              </Text>
-            </View>
-
-            <View style={styles.breakdownRow}>
-              <View style={[styles.taxBadge, { backgroundColor: palette.successSoft }]}>
-                <Text style={[styles.taxBadgeText, { color: palette.success }]}>含机建燃油</Text>
-              </View>
-              {offer.base_price !== null && offer.tax_fee !== null && (
-                <Text style={[styles.breakdownText, tabularNums, { color: palette.textMuted }]}>
-                  票价 ¥{Math.round(offer.base_price)} + 税费 ¥{Math.round(offer.tax_fee)}
-                </Text>
-              )}
-            </View>
-          </View>
-
-          <View style={styles.priceBlock}>
-            <RollingPrice
-              value={offer.total_price}
-              fontSize={25}
-              color={isLowest ? palette.accent : palette.text}
-            />
-            <Text style={[styles.finalLabel, { color: palette.textMuted }]}>最终付款价</Text>
-          </View>
+        {/* Right Price + Subtle Watch Icon */}
+        <View style={styles.rightCol}>
+          <RollingPrice
+            value={offer.total_price}
+            fontSize={22}
+            color={isLowest ? palette.success : palette.text}
+            currencyColor={palette.textMuted}
+          />
+          <Pressable
+            onPress={handleWatch}
+            hitSlop={10}
+            style={[styles.watchIconBtn, { backgroundColor: palette.surfaceMuted }]}
+          >
+            <Ionicons name="add" size={16} color={palette.text} />
+          </Pressable>
         </View>
       </View>
     </Animated.View>
@@ -127,118 +119,73 @@ export function OfferCard({ offer, index, isLowest, onPinWatch }: OfferCardProps
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  topRow: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
   },
-  carrierRow: {
+  leftCol: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  carrierLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   carrierName: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   flightNo: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
   },
-  lowestPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  lowestText: {
-    fontSize: 10,
+  lowestTag: {
+    fontSize: 11,
     fontWeight: '700',
   },
-  watchBtn: {
+  timeLine: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  watchText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  bodyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  timeBlock: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  timePair: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 5,
   },
   time: {
     fontSize: 19,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
-  arcWrap: {
-    alignItems: 'center',
-    minWidth: 52,
-  },
-  arcLine: {
-    width: 44,
-    height: 1,
-    marginBottom: 3,
+  arrow: {
+    fontSize: 13,
   },
   duration: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '500',
+    marginLeft: 4,
   },
-  breakdownRow: {
+  taxLine: {
+    fontSize: 11,
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  rightCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    flexWrap: 'wrap',
+    gap: 10,
   },
-  taxBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  taxBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  breakdownText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  priceBlock: {
-    alignItems: 'flex-end',
-  },
-  finalLabel: {
-    fontSize: 10,
-    marginTop: 2,
-    fontWeight: '500',
+  watchIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

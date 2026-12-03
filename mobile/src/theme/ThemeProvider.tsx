@@ -3,25 +3,28 @@ import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { darkPalette, lightPalette, ThemeMode, ThemePalette } from './tokens';
 
-const THEME_STORAGE_KEY = 'airpulse.themeMode';
+const THEME_STORAGE_KEY = 'airpulse.themeMode.v2';
 
 interface ThemeContextValue {
   mode: ThemeMode;
   palette: ThemePalette;
   isDark: boolean;
   setMode: (mode: ThemeMode) => void;
+  toggleLightDark: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  mode: 'system',
+  mode: 'light',
   palette: lightPalette,
   isDark: false,
   setMode: () => {},
+  toggleLightDark: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>('system');
+  // Default to Paper White (极简纸白)
+  const [mode, setModeState] = useState<ThemeMode>('light');
 
   useEffect(() => {
     AsyncStorage.getItem(THEME_STORAGE_KEY).then((saved) => {
@@ -43,6 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       palette: resolvedDark ? darkPalette : lightPalette,
       isDark: resolvedDark,
       setMode,
+      toggleLightDark: () => setMode(resolvedDark ? 'light' : 'dark'),
     };
   }, [mode, systemScheme]);
 

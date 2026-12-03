@@ -141,7 +141,7 @@ export function createInitialDemoWatches(): EnrichedWatch[] {
   const twoWeeks = formatIsoDate(addDays(new Date(), 16));
   const threeWeeks = formatIsoDate(addDays(new Date(), 23));
 
-  const specs: Array<{
+  const specs: {
     id: string;
     origin: string;
     destination: string;
@@ -150,7 +150,7 @@ export function createInitialDemoWatches(): EnrichedWatch[] {
     target: number;
     current: number;
     prev: number;
-  }> = [
+  }[] = [
     {
       id: 'demo-pvg-nrt',
       origin: 'PVG',
@@ -208,7 +208,7 @@ export function createInitialDemoWatches(): EnrichedWatch[] {
   });
 }
 
-const CITY_CODE_DICT: Array<[RegExp, string]> = [
+const CITY_CODE_DICT: [RegExp, string][] = [
   [/上海|浦东/, 'PVG'],
   [/虹桥/, 'SHA'],
   [/东京|成田/, 'NRT'],
@@ -223,7 +223,7 @@ const CITY_CODE_DICT: Array<[RegExp, string]> = [
   [/香港/, 'HKG'],
 ];
 
-const AIRLINE_DICT: Array<[RegExp, string]> = [
+const AIRLINE_DICT: [RegExp, string][] = [
   [/东航|东方航空|\bMU\b/i, 'MU'],
   [/南航|南方航空|\bCZ\b/i, 'CZ'],
   [/国航|国际航空|\bCA\b/i, 'CA'],
@@ -232,7 +232,7 @@ const AIRLINE_DICT: Array<[RegExp, string]> = [
 ];
 
 export function fallbackParsePrompt(prompt: string): WatchRule {
-  const foundAirports: Array<{ index: number; code: string }> = [];
+  const foundAirports: { index: number; code: string }[] = [];
   for (const [regex, code] of CITY_CODE_DICT) {
     const match = prompt.match(regex);
     if (match && match.index !== undefined && !foundAirports.some((f) => f.code === code)) {

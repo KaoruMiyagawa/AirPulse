@@ -1,7 +1,12 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { AIRLINES, AirlineInfo } from '../constants/aviation';
 import { useTheme } from '../theme/ThemeProvider';
 import { SPRING_SNAPPY, tabularNums } from '../theme/tokens';
@@ -22,9 +27,9 @@ function MagneticCapsule({ airline, selected, onPress }: CapsuleProps) {
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    scale.value = withSpring(0.92, SPRING_SNAPPY, () => {
-      scale.value = withSpring(1, SPRING_SNAPPY);
-    });
+    scale.set(
+      withSequence(withSpring(0.93, SPRING_SNAPPY), withSpring(1, SPRING_SNAPPY))
+    );
     onPress();
   };
 
@@ -35,8 +40,8 @@ function MagneticCapsule({ airline, selected, onPress }: CapsuleProps) {
           styles.capsule,
           animStyle,
           {
-            backgroundColor: selected ? palette.text : palette.surface,
-            borderColor: selected ? palette.text : palette.border,
+            backgroundColor: selected ? palette.accent : palette.surface,
+            borderColor: selected ? palette.accent : palette.border,
           },
         ]}
       >
@@ -44,7 +49,7 @@ function MagneticCapsule({ airline, selected, onPress }: CapsuleProps) {
         <Text
           style={[
             styles.name,
-            { color: selected ? palette.bg : palette.text },
+            { color: selected ? palette.accentText : palette.text },
           ]}
         >
           {airline.shortName}
@@ -53,7 +58,10 @@ function MagneticCapsule({ airline, selected, onPress }: CapsuleProps) {
           style={[
             styles.code,
             tabularNums,
-            { color: selected ? palette.bg : palette.textMuted, opacity: selected ? 0.72 : 1 },
+            {
+              color: selected ? palette.accentText : palette.textMuted,
+              opacity: selected ? 0.65 : 0.85,
+            },
           ]}
         >
           {airline.code}
@@ -89,14 +97,14 @@ export function AirlineCapsules({ selected, onToggle }: AirlineCapsulesProps) {
 
 const styles = StyleSheet.create({
   row: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     gap: 8,
     paddingVertical: 2,
   },
   capsule: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,

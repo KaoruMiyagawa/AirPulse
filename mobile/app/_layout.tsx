@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,7 +9,10 @@ import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 function RootNavigator() {
   const { isDark, palette } = useTheme();
-  return (
+  const { width } = useWindowDimensions();
+  const isDesktopWeb = Platform.OS === 'web' && width > 480;
+
+  const content = (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
@@ -21,6 +24,31 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
       </Stack>
     </>
+  );
+
+  if (!isDesktopWeb) {
+    return content;
+  }
+
+  return (
+    <View
+      style={[
+        styles.desktopStage,
+        { backgroundColor: isDark ? '#020305' : '#E7E7E2' },
+      ]}
+    >
+      <View
+        style={[
+          styles.phoneFrame,
+          {
+            backgroundColor: palette.bg,
+            borderColor: palette.borderStrong,
+          },
+        ]}
+      >
+        {content}
+      </View>
+    </View>
   );
 }
 
@@ -41,5 +69,23 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  desktopStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+  },
+  phoneFrame: {
+    width: 398,
+    height: '100%',
+    maxHeight: 856,
+    borderRadius: 36,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.16,
+    shadowRadius: 36,
   },
 });

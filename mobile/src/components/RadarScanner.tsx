@@ -105,7 +105,7 @@ export function RadarScanner({ pullDistance, isScanning, readyToRelease }: Radar
           style={[
             styles.label,
             tabularNums,
-            { color: isScanning || readyToRelease ? palette.accent : palette.textMuted },
+            { color: isScanning || readyToRelease ? palette.radarArc : palette.textMuted },
           ]}
         >
           {label}
