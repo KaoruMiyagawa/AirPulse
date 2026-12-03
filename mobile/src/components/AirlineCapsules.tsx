@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -15,8 +15,10 @@ import {
   AIRLINES,
   FEATURED_AIRLINE_CODES,
 } from '../constants/aviation';
+import { PRESS_IN_TIMING, PRESS_OUT_TIMING, PRESS_RETENTION } from '../theme/motion';
 import { useTheme } from '../theme/ThemeProvider';
-import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
+import { tabularNums } from '../theme/tokens';
+import { SpringSheet } from './SpringSheet';
 
 const GROUPS: AirlineGroup[] = ['big3', 'domestic', 'intl', 'lcc'];
 
@@ -36,8 +38,9 @@ function MagneticCapsule({ airline, selected, onPress }: CapsuleProps) {
 
   return (
     <Pressable
-      onPressIn={() => scale.set(withSpring(0.93, SPRING_SNAPPY))}
-      onPressOut={() => scale.set(withSpring(1, SPRING_SNAPPY))}
+      pressRetentionOffset={PRESS_RETENTION}
+      onPressIn={() => scale.set(withTiming(0.96, PRESS_IN_TIMING))}
+      onPressOut={() => scale.set(withTiming(1, PRESS_OUT_TIMING))}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
@@ -89,7 +92,6 @@ export function AirlineCapsules({ selected, onToggle, onClearAll }: AirlineCapsu
   const { palette } = useTheme();
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // Pin selected airlines to front so active filters are always visible
   const visibleAirlines = useMemo(() => {
     const orderedCodes = Array.from(new Set([...selected, ...FEATURED_AIRLINE_CODES]));
     return orderedCodes
@@ -97,12 +99,23 @@ export function AirlineCapsules({ selected, onToggle, onClearAll }: AirlineCapsu
       .filter((a): a is AirlineInfo => Boolean(a));
   }, [selected]);
 
-  const handleClear = () => {
+  const clearSelection = () => {
     Haptics.selectionAsync();
     if (onClearAll) {
       onClearAll();
     } else {
       selected.forEach((code) => onToggle(code));
+    }
+  };
+
+  // Tapping 全部 when already active opens the full 16-airline grouped filter sheet;
+  // tapping it when airlines are selected clears back to all.
+  const handleTapAll = () => {
+    if (selected.length === 0) {
+      Haptics.selectionAsync();
+      setSheetOpen(true);
+    } else {
+      clearSelection();
     }
   };
 
@@ -113,9 +126,9 @@ export function AirlineCapsules({ selected, onToggle, onClearAll }: AirlineCapsu
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
       >
-        {/* All / Reset Capsule */}
+        {/* All / Filter Sheet Capsule */}
         <Pressable
-          onPress={handleClear}
+          onPress={handleTapAll}
           style={[
             styles.capsule,
             {
@@ -132,6 +145,11 @@ export function AirlineCapsules({ selected, onToggle, onClearAll }: AirlineCapsu
           >
             全部
           </Text>
+          <Ionicons
+            name={selected.length === 0 ? 'options-outline' : 'close-circle-outline'}
+            size={12}
+            color={selected.length === 0 ? palette.accentText : palette.textMuted}
+          />
         </Pressable>
 
         {visibleAirlines.map((airline) => (
@@ -155,114 +173,94 @@ export function AirlineCapsules({ selected, onToggle, onClearAll }: AirlineCapsu
           ]}
         >
           <Text style={[styles.moreText, { color: palette.text }]}>
-            全部 {AIRLINES.length} 家
+            {AIRLINES.length} 家航司
           </Text>
           <Ionicons name="chevron-down" size={13} color={palette.textSecondary} />
         </Pressable>
       </ScrollView>
 
-      {/* Grouped Airline Selector Modal */}
-      <Modal
-        visible={sheetOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSheetOpen(false)}
-      >
-        <Pressable style={styles.backdrop} onPress={() => setSheetOpen(false)}>
-          <Pressable
-            style={[
-              styles.sheet,
-              cardShadow(palette),
-              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />
-            </View>
-
-            <View style={styles.sheetHeader}>
-              <View>
-                <Text style={[styles.sheetTitle, { color: palette.text }]}>筛选航空公司</Text>
-                <Text style={[styles.sheetSub, { color: palette.textMuted }]}>
-                  {selected.length > 0 ? `已选 ${selected.length} 家航司` : '当前不限航司（覆盖全部 16 家）'}
-                </Text>
-              </View>
-              {selected.length > 0 && (
-                <Pressable onPress={handleClear} hitSlop={10}>
-                  <Text style={[styles.clearText, { color: palette.radarArc }]}>清空</Text>
-                </Pressable>
-              )}
-            </View>
-
-            <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
-              {GROUPS.map((group) => {
-                const items = AIRLINES.filter((a) => a.group === group);
-                return (
-                  <View key={group} style={styles.groupBlock}>
-                    <Text style={[styles.groupTitle, { color: palette.textMuted }]}>
-                      {AIRLINE_GROUP_LABELS[group]}
-                    </Text>
-                    <View style={styles.grid}>
-                      {items.map((airline) => {
-                        const isSel = selected.includes(airline.code);
-                        return (
-                          <Pressable
-                            key={airline.code}
-                            onPress={() => {
-                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                              onToggle(airline.code);
-                            }}
-                            style={[
-                              styles.gridChip,
-                              {
-                                backgroundColor: isSel ? palette.accent : palette.surfaceMuted,
-                                borderColor: isSel ? palette.accent : palette.border,
-                              },
-                            ]}
-                          >
-                            <View style={[styles.dot, { backgroundColor: airline.dotColor }]} />
-                            <Text
-                              style={[
-                                styles.gridName,
-                                { color: isSel ? palette.accentText : palette.text },
-                              ]}
-                            >
-                              {airline.shortName}
-                            </Text>
-                            <Text
-                              style={[
-                                styles.gridCode,
-                                tabularNums,
-                                {
-                                  color: isSel ? palette.accentText : palette.textMuted,
-                                  opacity: isSel ? 0.65 : 0.9,
-                                },
-                              ]}
-                            >
-                              {airline.code}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-
-            <Pressable
-              onPress={() => {
-                Haptics.selectionAsync();
-                setSheetOpen(false);
-              }}
-              style={[styles.doneBtn, { backgroundColor: palette.accent }]}
-            >
-              <Text style={[styles.doneText, { color: palette.accentText }]}>完成筛选</Text>
+      {/* Phone-Framed Reanimated Spring Filter Sheet */}
+      <SpringSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} maxHeightPercent={0.74}>
+        <View style={styles.sheetHeader}>
+          <View>
+            <Text style={[styles.sheetTitle, { color: palette.text }]}>筛选航空公司</Text>
+            <Text style={[styles.sheetSub, { color: palette.textMuted }]}>
+              {selected.length > 0 ? `已选 ${selected.length} 家航司` : `当前不限航司（覆盖全部 ${AIRLINES.length} 家）`}
+            </Text>
+          </View>
+          {selected.length > 0 && (
+            <Pressable onPress={clearSelection} hitSlop={10}>
+              <Text style={[styles.clearText, { color: palette.radarArc }]}>清空</Text>
             </Pressable>
-          </Pressable>
+          )}
+        </View>
+
+        <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+          {GROUPS.map((group) => {
+            const items = AIRLINES.filter((a) => a.group === group);
+            return (
+              <View key={group} style={styles.groupBlock}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>
+                  {AIRLINE_GROUP_LABELS[group]}
+                </Text>
+                <View style={styles.grid}>
+                  {items.map((airline) => {
+                    const isSel = selected.includes(airline.code);
+                    return (
+                      <Pressable
+                        key={airline.code}
+                        onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          onToggle(airline.code);
+                        }}
+                        style={[
+                          styles.gridChip,
+                          {
+                            backgroundColor: isSel ? palette.accent : palette.surfaceMuted,
+                            borderColor: isSel ? palette.accent : palette.border,
+                          },
+                        ]}
+                      >
+                        <View style={[styles.dot, { backgroundColor: airline.dotColor }]} />
+                        <Text
+                          style={[
+                            styles.gridName,
+                            { color: isSel ? palette.accentText : palette.text },
+                          ]}
+                        >
+                          {airline.shortName}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.gridCode,
+                            tabularNums,
+                            {
+                              color: isSel ? palette.accentText : palette.textMuted,
+                              opacity: isSel ? 0.65 : 0.9,
+                            },
+                          ]}
+                        >
+                          {airline.code}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            setSheetOpen(false);
+          }}
+          style={[styles.doneBtn, { backgroundColor: palette.accent }]}
+        >
+          <Text style={[styles.doneText, { color: palette.accentText }]}>完成筛选</Text>
         </Pressable>
-      </Modal>
+      </SpringSheet>
     </>
   );
 }
@@ -308,35 +306,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.38)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 12,
-    paddingBottom: 20,
-  },
-  sheet: {
-    borderRadius: 26,
-    borderWidth: 1,
-    maxHeight: '72%',
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  handle: {
-    width: 34,
-    height: 4,
-    borderRadius: 2,
-  },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   sheetTitle: {
     fontSize: 16,

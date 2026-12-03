@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -19,6 +19,7 @@ import {
 import { useTheme } from '../theme/ThemeProvider';
 import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
 import { RollingPrice } from './RollingPrice';
+import { SpringSheet } from './SpringSheet';
 
 interface RouteStripCardProps {
   origin: string;
@@ -267,134 +268,120 @@ export function RouteStripCard({
         )}
       </View>
 
-      {/* Apple-Style Bottom Sheet Picker */}
-      <Modal
+      {/* Phone-Framed Reanimated Spring Picker */}
+      <SpringSheet
         visible={pickerTarget !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPickerTarget(null)}
+        onClose={() => setPickerTarget(null)}
+        maxHeightPercent={0.68}
       >
-        <Pressable style={styles.backdrop} onPress={() => setPickerTarget(null)}>
-          <Pressable
-            style={[
-              styles.sheet,
-              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.sheetHandleWrap}>
-              <View style={[styles.sheetHandle, { backgroundColor: palette.borderStrong }]} />
-            </View>
-            <View style={styles.sheetHeader}>
-              <Text style={[styles.sheetTitle, { color: palette.text }]}>
-                {pickerTarget === 'origin'
-                  ? '选择出发城市 / 机场'
-                  : pickerTarget === 'destination'
-                    ? '选择到达城市 / 机场'
-                    : pickerTarget === 'returnDate'
-                      ? '选择返程日期'
-                      : '选择出发日期'}
-              </Text>
-              <Pressable onPress={() => setPickerTarget(null)} hitSlop={12}>
-                <Ionicons name="close" size={20} color={palette.textMuted} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
-              {pickerTarget === 'date' || pickerTarget === 'returnDate'
-                ? (pickerTarget === 'returnDate' ? returnDates : upcomingDates).map((iso) => {
-                    const active = iso === (pickerTarget === 'returnDate' ? returnDate : date);
-                    return (
-                      <Pressable
-                        key={iso}
-                        style={[
-                          styles.optionRow,
-                          {
-                            borderBottomColor: palette.hairline,
-                            backgroundColor: active ? palette.accentSoft : 'transparent',
-                          },
-                        ]}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          if (pickerTarget === 'returnDate') onChangeReturnDate(iso);
-                          else onChangeDate(iso);
-                          setPickerTarget(null);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.optionPrimary,
-                            tabularNums,
-                            { color: active ? palette.radarArc : palette.text },
-                          ]}
-                        >
-                          {formatShortDate(iso)}
-                        </Text>
-                        <Text
-                          style={[styles.optionSecondary, tabularNums, { color: palette.textMuted }]}
-                        >
-                          {iso}
-                        </Text>
-                      </Pressable>
-                    );
-                  })
-                : AIRPORTS.map((ap) => {
-                    const active =
-                      (pickerTarget === 'origin' && ap.code === origin) ||
-                      (pickerTarget === 'destination' && ap.code === destination);
-                    const disabled =
-                      (pickerTarget === 'origin' && ap.code === destination) ||
-                      (pickerTarget === 'destination' && ap.code === origin);
-                    return (
-                      <Pressable
-                        key={ap.code}
-                        disabled={disabled}
-                        style={[
-                          styles.optionRow,
-                          {
-                            borderBottomColor: palette.hairline,
-                            backgroundColor: active ? palette.accentSoft : 'transparent',
-                            opacity: disabled ? 0.35 : 1,
-                          },
-                        ]}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          if (pickerTarget === 'origin') onChangeOrigin(ap.code);
-                          else onChangeDestination(ap.code);
-                          setPickerTarget(null);
-                        }}
-                      >
-                        <View style={styles.optionLeft}>
-                          <Text
-                            style={[
-                              styles.optionCode,
-                              tabularNums,
-                              { color: active ? palette.radarArc : palette.text },
-                            ]}
-                          >
-                            {ap.code}
-                          </Text>
-                          <Text style={[styles.optionPrimary, { color: palette.text }]}>
-                            {ap.city}
-                          </Text>
-                          {ap.isCityGroup && (
-                            <View style={[styles.cityGroupTag, { backgroundColor: palette.heroGlow }]}>
-                              <Text style={[styles.cityGroupText, { color: palette.radarArc }]}>
-                                同城多机场
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
-                          {ap.airport}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-            </ScrollView>
+        <View style={styles.sheetHeader}>
+          <Text style={[styles.sheetTitle, { color: palette.text }]}>
+            {pickerTarget === 'origin'
+              ? '选择出发城市 / 机场'
+              : pickerTarget === 'destination'
+                ? '选择到达城市 / 机场'
+                : pickerTarget === 'returnDate'
+                  ? '选择返程日期'
+                  : '选择出发日期'}
+          </Text>
+          <Pressable onPress={() => setPickerTarget(null)} hitSlop={12}>
+            <Ionicons name="close" size={20} color={palette.textMuted} />
           </Pressable>
-        </Pressable>
-      </Modal>
+        </View>
+
+        <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+          {pickerTarget === 'date' || pickerTarget === 'returnDate'
+            ? (pickerTarget === 'returnDate' ? returnDates : upcomingDates).map((iso) => {
+                const active = iso === (pickerTarget === 'returnDate' ? returnDate : date);
+                return (
+                  <Pressable
+                    key={iso}
+                    style={[
+                      styles.optionRow,
+                      {
+                        borderBottomColor: palette.hairline,
+                        backgroundColor: active ? palette.accentSoft : 'transparent',
+                      },
+                    ]}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      if (pickerTarget === 'returnDate') onChangeReturnDate(iso);
+                      else onChangeDate(iso);
+                      setPickerTarget(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.optionPrimary,
+                        tabularNums,
+                        { color: active ? palette.radarArc : palette.text },
+                      ]}
+                    >
+                      {formatShortDate(iso)}
+                    </Text>
+                    <Text
+                      style={[styles.optionSecondary, tabularNums, { color: palette.textMuted }]}
+                    >
+                      {iso}
+                    </Text>
+                  </Pressable>
+                );
+              })
+            : AIRPORTS.map((ap) => {
+                const active =
+                  (pickerTarget === 'origin' && ap.code === origin) ||
+                  (pickerTarget === 'destination' && ap.code === destination);
+                const disabled =
+                  (pickerTarget === 'origin' && ap.code === destination) ||
+                  (pickerTarget === 'destination' && ap.code === origin);
+                return (
+                  <Pressable
+                    key={ap.code}
+                    disabled={disabled}
+                    style={[
+                      styles.optionRow,
+                      {
+                        borderBottomColor: palette.hairline,
+                        backgroundColor: active ? palette.accentSoft : 'transparent',
+                        opacity: disabled ? 0.35 : 1,
+                      },
+                    ]}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      if (pickerTarget === 'origin') onChangeOrigin(ap.code);
+                      else onChangeDestination(ap.code);
+                      setPickerTarget(null);
+                    }}
+                  >
+                    <View style={styles.optionLeft}>
+                      <Text
+                        style={[
+                          styles.optionCode,
+                          tabularNums,
+                          { color: active ? palette.radarArc : palette.text },
+                        ]}
+                      >
+                        {ap.code}
+                      </Text>
+                      <Text style={[styles.optionPrimary, { color: palette.text }]}>
+                        {ap.city}
+                      </Text>
+                      {ap.isCityGroup && (
+                        <View style={[styles.cityGroupTag, { backgroundColor: palette.heroGlow }]}>
+                          <Text style={[styles.cityGroupText, { color: palette.radarArc }]}>
+                            同城多机场
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
+                      {ap.airport}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+        </ScrollView>
+      </SpringSheet>
     </>
   );
 }

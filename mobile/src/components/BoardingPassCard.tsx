@@ -14,8 +14,9 @@ import Svg, { Circle, Line } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { EnrichedWatch } from '../api/types';
 import { AIRLINE_MAP, formatShortDate, getAirportCity } from '../constants/aviation';
+import { springAfterDrag, SPRING_SETTLE } from '../theme/motion';
 import { useTheme } from '../theme/ThemeProvider';
-import { cardShadow, SPRING_SNAPPY, tabularNums } from '../theme/tokens';
+import { cardShadow, tabularNums } from '../theme/tokens';
 import { PriceHeartbeatChart } from './PriceHeartbeatChart';
 import { TargetPriceSlider } from './TargetPriceSlider';
 
@@ -77,17 +78,17 @@ export function BoardingPassCard({
         runOnJS(triggerSwipeTick)();
       }
     })
-    .onEnd(() => {
-      if (translateX.value >= RESCAN_THRESHOLD) {
-        translateX.value = withSpring(0, SPRING_SNAPPY);
+    .onEnd((e) => {
+      if (translateX.value >= RESCAN_THRESHOLD || e.velocityX > 750) {
+        translateX.value = withSpring(0, springAfterDrag(e.velocityX));
         runOnJS(triggerRescan)();
-      } else if (translateX.value <= TEAR_DELETE_THRESHOLD) {
-        translateX.value = withSpring(-360, SPRING_SNAPPY);
+      } else if (translateX.value <= TEAR_DELETE_THRESHOLD || e.velocityX < -1100) {
+        translateX.value = withSpring(-360, springAfterDrag(e.velocityX));
         runOnJS(triggerDelete)();
-      } else if (translateX.value < -52) {
-        translateX.value = withSpring(ACTIONS_SNAP, SPRING_SNAPPY);
+      } else if (translateX.value < -52 || e.velocityX < -420) {
+        translateX.value = withSpring(ACTIONS_SNAP, springAfterDrag(e.velocityX));
       } else {
-        translateX.value = withSpring(0, SPRING_SNAPPY);
+        translateX.value = withSpring(0, springAfterDrag(e.velocityX));
       }
     });
 
@@ -125,7 +126,7 @@ export function BoardingPassCard({
             style={[styles.actionBtn, { backgroundColor: palette.warning }]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              translateX.set(withSpring(0, SPRING_SNAPPY));
+              translateX.set(withSpring(0, SPRING_SETTLE));
               onToggleActive(watch.id);
             }}
           >
@@ -136,7 +137,7 @@ export function BoardingPassCard({
           <Pressable
             style={[styles.actionBtn, { backgroundColor: palette.danger }]}
             onPress={() => {
-              translateX.set(withSpring(0, SPRING_SNAPPY));
+              translateX.set(withSpring(0, SPRING_SETTLE));
               triggerDelete();
             }}
           >
@@ -164,7 +165,7 @@ export function BoardingPassCard({
             onPress={() => {
               Haptics.selectionAsync();
               if (translateX.get() !== 0) {
-                translateX.set(withSpring(0, SPRING_SNAPPY));
+                translateX.set(withSpring(0, SPRING_SETTLE));
                 return;
               }
               setExpanded((prev) => !prev);

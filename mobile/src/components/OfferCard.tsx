@@ -2,17 +2,16 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  FadeInDown,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { TripOffer } from '../api/types';
 import { AIRLINE_MAP, formatDuration, formatTimeHM } from '../constants/aviation';
+import { PRESS_IN_TIMING, PRESS_OUT_TIMING, PRESS_RETENTION } from '../theme/motion';
 import { useTheme } from '../theme/ThemeProvider';
-import { SPRING_SNAPPY, tabularNums } from '../theme/tokens';
+import { tabularNums } from '../theme/tokens';
 import { RollingPrice } from './RollingPrice';
 
 interface OfferCardProps {
@@ -46,21 +45,16 @@ export function OfferCard({
   }));
 
   const handleWatch = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    scale.set(
-      withSequence(withSpring(0.98, SPRING_SNAPPY), withSpring(1, SPRING_SNAPPY))
-    );
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onPinWatch(offer);
   };
 
   return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 40).springify().damping(22).stiffness(220)}
-      style={rowAnim}
-    >
+    <Animated.View style={rowAnim}>
       <Pressable
-        onPressIn={() => scale.set(withSpring(0.985, SPRING_SNAPPY))}
-        onPressOut={() => scale.set(withSpring(1, SPRING_SNAPPY))}
+        pressRetentionOffset={PRESS_RETENTION}
+        onPressIn={() => scale.set(withTiming(0.98, PRESS_IN_TIMING))}
+        onPressOut={() => scale.set(withTiming(1, PRESS_OUT_TIMING))}
         onPress={() => {
           Haptics.selectionAsync();
           onOpenBooking(offer, displayPrice);

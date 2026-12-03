@@ -1,7 +1,13 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import { SPRING_GENTLE, tabularNums } from '../theme/tokens';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from 'react-native-reanimated';
+import { tabularNums } from '../theme/tokens';
 
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -17,13 +23,15 @@ function DigitWheel({ digit, index, fontSize, lineHeight, color }: DigitWheelPro
   const translateY = useSharedValue(-digit * lineHeight);
 
   useEffect(() => {
-    translateY.value = withDelay(
-      index * 35,
-      withSpring(-digit * lineHeight, {
-        ...SPRING_GENTLE,
-        stiffness: 170,
-        damping: 20,
-      })
+    translateY.set(
+      withDelay(
+        index * 28,
+        withSpring(-digit * lineHeight, {
+          duration: 340,
+          dampingRatio: 0.92,
+          reduceMotion: ReduceMotion.System,
+        })
+      )
     );
   }, [digit, index, lineHeight, translateY]);
 

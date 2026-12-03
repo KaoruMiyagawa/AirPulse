@@ -1,10 +1,11 @@
 import React from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { buildBookingChannels, formatShortDate } from '../constants/aviation';
 import { useTheme } from '../theme/ThemeProvider';
-import { cardShadow, tabularNums } from '../theme/tokens';
+import { tabularNums } from '../theme/tokens';
+import { SpringSheet } from './SpringSheet';
 
 export interface BookingTarget {
   origin: string;
@@ -22,14 +23,9 @@ interface BookingSheetProps {
 
 export function BookingSheet({ target, onClose }: BookingSheetProps) {
   const { palette } = useTheme();
-  if (!target) return null;
-
-  const channels = buildBookingChannels(
-    target.origin,
-    target.destination,
-    target.date,
-    target.carrierCode
-  );
+  const channels = target
+    ? buildBookingChannels(target.origin, target.destination, target.date, target.carrierCode)
+    : [];
 
   const handleOpen = async (url: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -38,20 +34,9 @@ export function BookingSheet({ target, onClose }: BookingSheetProps) {
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          style={[
-            styles.sheet,
-            cardShadow(palette),
-            { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
-          ]}
-          onPress={() => {}}
-        >
-          <View style={styles.handleWrap}>
-            <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />
-          </View>
-
+    <SpringSheet visible={target !== null} onClose={onClose} maxHeightPercent={0.6}>
+      {target && (
+        <>
           <View style={styles.header}>
             <View>
               <Text style={[styles.title, { color: palette.text }]}>直达购票</Text>
@@ -87,36 +72,13 @@ export function BookingSheet({ target, onClose }: BookingSheetProps) {
               </Pressable>
             ))}
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        </>
+      )}
+    </SpringSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.36)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 14,
-    paddingBottom: 24,
-  },
-  sheet: {
-    borderRadius: 26,
-    borderWidth: 1,
-    paddingHorizontal: 18,
-    paddingBottom: 18,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  handle: {
-    width: 34,
-    height: 4,
-    borderRadius: 2,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',

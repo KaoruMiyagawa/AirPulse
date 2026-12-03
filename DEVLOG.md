@@ -46,6 +46,12 @@
 - **5 项高频实用功能**：5 日等宽可翻页最低价日历条（带左右步进按钮、无横向裁剪）、`含20kg托运` 隐藏费用一键重排、单程 / 往返切换、登机牌展开区 `¥50` 刻度心理目标价滑块、航司官网 / 携程 / 飞猪 / Google Flights 直达购票面板。
 - **仓库元信息补全**：通过 GitHub CLI 补全仓库 About 简介与 8 个主题标签（topics）。
 
+## Stage 5 [Antigravity] · 苹果液态玻璃 5 键底栏、捡漏页与 `animate-expo` 动效精调
+
+- **对称 5 键液态玻璃底栏 + 捡漏页**：新增 `app/(tabs)/deals.tsx`（特价捡漏榜），底栏升级为左右完全对称的 **Apple iOS 26 液态玻璃滑动透镜底栏**（`雷达 · 捡漏 · ✦ · 登机牌 · 设置`），`Tabs` 使用 `animation: 'none'` 杜绝多此一举的页面滑动。
+- **`animate-expo` 动效体系落地**：抽离 `src/theme/motion.ts` 统一曲线（`EASE_OUT`、`EASE_SHEET` 与 Apple `duration + dampingRatio` 弹簧），所有动画内置 `ReduceMotion.System`，开启 iOS 120fps ProMotion（`CADisableMinimumFrameDurationOnPhone: true`）；`SpringSheet` 采用纯 GPU `transform/opacity` + 速度/距离双阈值拖拽关闭 + 顶部橡皮筋阻尼，`BoardingPassCard` 滑动接入 `velocityX` 速度交接，按压统一 `110–140ms` timing 反馈与 `pressRetentionOffset`。
+- **验证记录**：`npx tsc --noEmit` 与 `npx expo lint` 均 0 error / 0 warning。
+
 ## 后续提交规范 · Commit Convention
 
 后续实现按 AI 分工拆成独立提交，在提交说明前加 `[Codex]` 或 `[Antigravity]`，例如 `feat(backend): [Codex] add a flight provider`。每次迭代同步追加到本日志，记录变更范围、实际验证结果和待验证事项。涉及接口变更时，分别提交服务端与客户端实现，并记录双方采用的字段、请求头及错误语义。

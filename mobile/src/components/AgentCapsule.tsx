@@ -2,9 +2,6 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -14,7 +11,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
-import { cardShadow } from '../theme/tokens';
+import { SpringSheet } from './SpringSheet';
 
 interface AgentModalProps {
   visible: boolean;
@@ -54,146 +51,98 @@ export function AgentModal({ visible, onClose, onSubmitPrompt }: AgentModalProps
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable
-            style={[
-              styles.sheet,
-              cardShadow(palette),
-              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.handleWrap}>
-              <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />
-            </View>
-
-            <View style={styles.header}>
-              <View style={styles.titleRow}>
-                <View style={[styles.sparkBadge, { backgroundColor: palette.radarArc }]}>
-                  <Ionicons name="sparkles" size={12} color="#FFFFFF" />
-                </View>
-                <Text style={[styles.title, { color: palette.text }]}>AirPulse Agent</Text>
-              </View>
-              <Pressable onPress={onClose} hitSlop={12}>
-                <Ionicons name="close" size={20} color={palette.textMuted} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.subtitle, { color: palette.textMuted }]}>
-              一句话创建 30 分钟自动蹲守登机牌，支持指定航司与心理目标价
-            </Text>
-
-            {/* Quick Prompt Chips */}
-            <View style={styles.chipsCol}>
-              {QUICK_PROMPTS.map((q) => (
-                <Pressable
-                  key={q}
-                  onPress={() => handleSend(q)}
-                  style={[
-                    styles.chip,
-                    { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-                  ]}
-                >
-                  <Text style={[styles.chipText, { color: palette.textSecondary }]} numberOfLines={1}>
-                    “{q}”
-                  </Text>
-                  <Ionicons name="arrow-forward" size={13} color={palette.textMuted} />
-                </Pressable>
-              ))}
-            </View>
-
-            {feedback && (
-              <View
-                style={[
-                  styles.feedbackBox,
-                  { backgroundColor: palette.successSoft, borderColor: palette.success },
-                ]}
-              >
-                <Ionicons name="checkmark-circle" size={15} color={palette.success} />
-                <Text style={[styles.feedbackText, { color: palette.text }]}>{feedback}</Text>
-              </View>
-            )}
-
-            {/* Compact Input Capsule */}
-            <View
-              style={[
-                styles.inputBar,
-                {
-                  backgroundColor: palette.capsuleBg,
-                  borderColor: palette.border,
-                },
-              ]}
-            >
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                onSubmitEditing={() => handleSend()}
-                returnKeyType="send"
-                placeholder="输入航线、日期与目标价…"
-                placeholderTextColor={palette.capsulePlaceholder}
-                style={[styles.input, { color: palette.capsuleText }]}
-              />
-              <Pressable
-                onPress={() => handleSend()}
-                disabled={busy || !text.trim()}
-                style={[
-                  styles.sendBtn,
-                  {
-                    backgroundColor: text.trim() ? palette.radarArc : 'rgba(255,255,255,0.14)',
-                  },
-                ]}
-              >
-                {busy ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="arrow-up" size={15} color="#FFFFFF" />
-                )}
-              </Pressable>
-            </View>
-          </Pressable>
+    <SpringSheet visible={visible} onClose={onClose} maxHeightPercent={0.62}>
+      <View style={styles.header}>
+        <View style={styles.titleRow}>
+          <View style={[styles.sparkBadge, { backgroundColor: palette.radarArc }]}>
+            <Ionicons name="sparkles" size={12} color="#FFFFFF" />
+          </View>
+          <Text style={[styles.title, { color: palette.text }]}>AirPulse Agent</Text>
+        </View>
+        <Pressable onPress={onClose} hitSlop={12}>
+          <Ionicons name="close" size={20} color={palette.textMuted} />
         </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+
+      <Text style={[styles.subtitle, { color: palette.textMuted }]}>
+        说一句自然语言，自动生成 30 分钟后台蹲守登机牌
+      </Text>
+
+      <View style={styles.chipsCol}>
+        {QUICK_PROMPTS.map((q) => (
+          <Pressable
+            key={q}
+            onPress={() => handleSend(q)}
+            style={[
+              styles.chip,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+            ]}
+          >
+            <Text style={[styles.chipText, { color: palette.textSecondary }]} numberOfLines={1}>
+              “{q}”
+            </Text>
+            <Ionicons name="arrow-forward" size={13} color={palette.textMuted} />
+          </Pressable>
+        ))}
+      </View>
+
+      {feedback && (
+        <View
+          style={[
+            styles.feedbackBox,
+            { backgroundColor: palette.successSoft, borderColor: palette.success },
+          ]}
+        >
+          <Ionicons name="checkmark-circle" size={15} color={palette.success} />
+          <Text style={[styles.feedbackText, { color: palette.text }]}>{feedback}</Text>
+        </View>
+      )}
+
+      <View
+        style={[
+          styles.inputBar,
+          {
+            backgroundColor: palette.capsuleBg,
+            borderColor: palette.border,
+          },
+        ]}
+      >
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={() => handleSend()}
+          returnKeyType="send"
+          placeholder="例如：下周五上海飞东京，2000 内提醒"
+          placeholderTextColor={palette.capsulePlaceholder}
+          style={[styles.input, { color: palette.capsuleText }]}
+        />
+        <Pressable
+          onPress={() => handleSend()}
+          disabled={busy || !text.trim()}
+          style={[
+            styles.sendBtn,
+            {
+              backgroundColor: text.trim() ? palette.radarArc : 'rgba(255,255,255,0.14)',
+            },
+          ]}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons name="arrow-up" size={15} color="#FFFFFF" />
+          )}
+        </Pressable>
+      </View>
+    </SpringSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.36)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 14,
-    paddingBottom: 24,
-  },
-  sheet: {
-    borderRadius: 26,
-    borderWidth: 1,
-    paddingHorizontal: 18,
-    paddingBottom: 18,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  handle: {
-    width: 34,
-    height: 4,
-    borderRadius: 2,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
+    marginTop: 2,
   },
   titleRow: {
     flexDirection: 'row',

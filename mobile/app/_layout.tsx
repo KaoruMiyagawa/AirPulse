@@ -54,7 +54,7 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppStoreProvider>
@@ -67,7 +67,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: {
+  flex: {
     flex: 1,
   },
   desktopStage: {

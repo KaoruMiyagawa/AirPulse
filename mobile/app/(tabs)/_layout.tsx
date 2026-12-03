@@ -1,13 +1,34 @@
-import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { AgentModal } from '../../src/components/AgentCapsule';
 import { useAppStore } from '../../src/store/AppStore';
+import {
+  EASE_OUT,
+  PRESS_IN_TIMING,
+  PRESS_OUT_TIMING,
+  PRESS_RETENTION,
+  SPRING_LENS,
+} from '../../src/theme/motion';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { cardShadow } from '../../src/theme/tokens';
 
 interface FloatingTabBarProps {
   state: {
@@ -17,10 +38,18 @@ interface FloatingTabBarProps {
   onOpenAgent: () => void;
 }
 
-const ROUTE_PATHS: Record<string, '/' | '/boarding' | '/settings'> = {
+const ROUTE_PATHS: Record<string, '/' | '/deals' | '/boarding' | '/settings'> = {
   index: '/',
+  deals: '/deals',
   boarding: '/boarding',
   settings: '/settings',
+};
+
+const ROUTE_TO_SLOT: Record<string, number> = {
+  index: 0,
+  deals: 1,
+  boarding: 3,
+  settings: 4,
 };
 
 const TAB_META: Record<
@@ -28,14 +57,77 @@ const TAB_META: Record<
   { label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }
 > = {
   index: { label: '雷达', icon: 'compass-outline', activeIcon: 'compass' },
+  deals: { label: '捡漏', icon: 'flame-outline', activeIcon: 'flame' },
   boarding: { label: '登机牌', icon: 'ticket-outline', activeIcon: 'ticket' },
   settings: { label: '设置', icon: 'options-outline', activeIcon: 'options' },
 };
 
-function FloatingPillTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
-  const { palette } = useTheme();
+function LiquidGlassTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
+  const { palette, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  const [pillWidth, setPillWidth] = useState(356);
+  const orbScale = useSharedValue(1);
+  const activeRouteName = state.routes[state.index]?.name ?? 'index';
+  const activeSlot = ROUTE_TO_SLOT[activeRouteName] ?? 0;
+
+  const padH = 6;
+  const slotWidth = Math.max(48, (pillWidth - padH * 2) / 5);
+
+  const lensX = useSharedValue(padH + activeSlot * slotWidth);
+  const lensScaleX = useSharedValue(1);
+
+  useEffect(() => {
+    const targetX = padH + activeSlot * slotWidth;
+    lensX.set(withSpring(targetX, SPRING_LENS));
+    lensScaleX.set(
+      withSequence(
+        withTiming(1.08, { duration: 90, easing: EASE_OUT }),
+        withSpring(1, SPRING_LENS)
+      )
+    );
+  }, [activeSlot, slotWidth, lensX, lensScaleX]);
+
+  const onLayoutDock = (e: LayoutChangeEvent) => {
+    const w = Math.floor(e.nativeEvent.layout.width);
+    if (w > 180) setPillWidth(w);
+  };
+
+  const lensAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: lensX.value }, { scaleX: lensScaleX.value }],
+  }));
+
+  const orbStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: orbScale.value }],
+  }));
+
+  // Authentic Apple iOS 26 Liquid Glass material on web + clean translucent fallback on native
+  const glassDockWebStyle: ViewStyle =
+    Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(26px) saturate(190%)',
+          WebkitBackdropFilter: 'blur(26px) saturate(190%)',
+          boxShadow: isDark
+            ? '0 12px 34px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(255,255,255,0.06)'
+            : '0 12px 32px rgba(15,23,42,0.12), inset 0 1.5px 0 rgba(255,255,255,0.92), inset 0 -1px 0 rgba(15,23,42,0.05)',
+        } as unknown as ViewStyle)
+      : {
+          shadowColor: palette.shadowColor,
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: isDark ? 0.45 : 0.12,
+          shadowRadius: 24,
+          elevation: 8,
+        };
+
+  const glassLensWebStyle: ViewStyle =
+    Platform.OS === 'web'
+      ? ({
+          boxShadow: isDark
+            ? '0 2px 10px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.26)'
+            : '0 3px 12px rgba(15,23,42,0.09), inset 0 1.5px 0 rgba(255,255,255,0.98)',
+        } as unknown as ViewStyle)
+      : {};
 
   const renderTab = (routeName: string) => {
     const idx = state.routes.findIndex((r) => r.name === routeName);
@@ -52,20 +144,17 @@ function FloatingPillTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
             router.navigate(ROUTE_PATHS[routeName] ?? '/');
           }
         }}
-        style={[
-          styles.tabItem,
-          focused && { backgroundColor: palette.accentSoft },
-        ]}
+        style={styles.tabItem}
       >
         <Ionicons
           name={focused ? meta.activeIcon : meta.icon}
-          size={17}
-          color={focused ? palette.text : palette.textMuted}
+          size={18}
+          color={focused ? (isDark ? '#FFFFFF' : '#0066FF') : palette.textMuted}
         />
         <Text
           style={[
             styles.tabLabel,
-            { color: focused ? palette.text : palette.textMuted },
+            { color: focused ? (isDark ? '#FFFFFF' : '#0066FF') : palette.textMuted },
           ]}
         >
           {meta.label}
@@ -85,29 +174,74 @@ function FloatingPillTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
       ]}
     >
       <View
+        onLayout={onLayoutDock}
         style={[
           styles.dockPill,
-          cardShadow(palette),
+          glassDockWebStyle,
           {
-            backgroundColor: palette.dockBg,
-            borderColor: palette.dockBorder,
+            backgroundColor: isDark
+              ? 'rgba(22, 26, 36, 0.56)'
+              : 'rgba(255, 255, 255, 0.58)',
+            borderColor: isDark
+              ? 'rgba(255, 255, 255, 0.16)'
+              : 'rgba(255, 255, 255, 0.78)',
           },
         ]}
       >
+        {/* Sliding Liquid Glass Lens */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.liquidLens,
+            glassLensWebStyle,
+            lensAnimStyle,
+            {
+              width: slotWidth,
+              backgroundColor: isDark
+                ? 'rgba(255, 255, 255, 0.14)'
+                : 'rgba(255, 255, 255, 0.82)',
+              borderColor: isDark
+                ? 'rgba(255, 255, 255, 0.22)'
+                : 'rgba(255, 255, 255, 0.96)',
+            },
+          ]}
+        />
+
+        {/* Left Pair: 雷达 · 捡漏 */}
         {renderTab('index')}
+        {renderTab('deals')}
 
-        {/* Compact Center AI Agent Pill */}
-        <Pressable
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            onOpenAgent();
-          }}
-          style={[styles.agentCenterBtn, { backgroundColor: palette.capsuleBg }]}
-        >
-          <Ionicons name="sparkles" size={13} color={palette.radarArc} />
-          <Text style={[styles.agentCenterText, { color: palette.capsuleText }]}>Agent</Text>
-        </Pressable>
+        {/* Dead-Center Symmetrical Agent Glass Orb */}
+        <View style={styles.orbSlot}>
+          <Pressable
+            pressRetentionOffset={PRESS_RETENTION}
+            onPressIn={() => orbScale.set(withTiming(0.95, PRESS_IN_TIMING))}
+            onPressOut={() => orbScale.set(withTiming(1, PRESS_OUT_TIMING))}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onOpenAgent();
+            }}
+          >
+            <Animated.View
+              style={[
+                styles.agentOrb,
+                orbStyle,
+                {
+                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(17, 19, 24, 0.88)',
+                  borderColor: isDark ? 'rgba(96, 165, 250, 0.45)' : 'rgba(255, 255, 255, 0.35)',
+                },
+              ]}
+            >
+              <Ionicons
+                name="sparkles"
+                size={17}
+                color={isDark ? '#60A5FA' : '#FFFFFF'}
+              />
+            </Animated.View>
+          </Pressable>
+        </View>
 
+        {/* Right Pair: 登机牌 · 设置 */}
         {renderTab('boarding')}
         {renderTab('settings')}
       </View>
@@ -144,12 +278,14 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
+          animation: 'none',
         }}
         tabBar={(props) => (
-          <FloatingPillTabBar state={props.state} onOpenAgent={() => setAgentOpen(true)} />
+          <LiquidGlassTabBar state={props.state} onOpenAgent={() => setAgentOpen(true)} />
         )}
       >
         <Tabs.Screen name="index" options={{ title: '雷达' }} />
+        <Tabs.Screen name="deals" options={{ title: '捡漏' }} />
         <Tabs.Screen name="boarding" options={{ title: '登机牌' }} />
         <Tabs.Screen name="settings" options={{ title: '设置' }} />
       </Tabs>
@@ -170,40 +306,48 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     alignItems: 'center',
-    paddingTop: 4,
+    paddingHorizontal: 14,
   },
   dockPill: {
+    width: '100%',
+    maxWidth: 368,
+    height: 58,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    padding: 4,
-    gap: 3,
+    paddingHorizontal: 6,
+  },
+  liquidLens: {
+    position: 'absolute',
+    left: 0,
+    top: 5,
+    height: 46,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   tabItem: {
-    flexDirection: 'row',
+    flex: 1,
+    height: 46,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    borderRadius: 999,
+    justifyContent: 'center',
+    gap: 2,
   },
   tabLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  agentCenterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 999,
-    marginHorizontal: 2,
-  },
-  agentCenterText: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.2,
+  },
+  orbSlot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  agentOrb: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
