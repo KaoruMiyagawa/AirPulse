@@ -19,9 +19,9 @@ mobile/
 │       ├── _layout.tsx       # 悬浮药丸底部导航（雷达 / 登机牌 / 设置）
 │       ├── index.tsx         # 雷达比价页（Hero 航线弧 + 分组报价 + Agent 胶囊）
 │       ├── boarding.tsx      # 监控登机牌页（右滑重扫 / 左滑撕票 / 30 天心跳曲线）
-│       └── settings.tsx      # 仪表盘设置（主题 / 偏好航司 / 推送 / BYOK / 后端测速）
+│       └── settings.tsx      # 仪表盘设置（主题 / 偏好航司 / 推送 / 开发模式后端测速）
 └── src/
-    ├── api/                  # 后端契约类型、HTTP Client（X-Device-Id / X-LLM-API-Key）、离线演示回退
+    ├── api/                  # 后端契约类型、HTTP Client（X-Device-Id）、离线演示回退
     ├── components/           # RouteStripCard、RollingPrice、RadarScanner、BoardingPassCard、PriceHeartbeatChart 等
     ├── constants/            # 航司与机场元数据、日期格式化
     ├── services/             # Expo Push Token 注册与 Web 降级

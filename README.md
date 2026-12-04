@@ -27,7 +27,7 @@
 | **✈️ 机票 × 🚄 高铁双模式雷达** | 顶部一键切换机票与高铁。机票覆盖 **16 家**国内外航司分组筛选、同城多机场（`SHA`/`TYO`/`BJS`/`OSA`）、单程/往返、**含 20kg 托运真实总价重排**；高铁覆盖复兴号 `G`/动车 `D`/城际 `C`/直达 `Z`/普快 `K` 及 **二等座/一等座/商务座** 实时翻牌调价。 |
 | **📅 5 日低价条 × 🔥 特价捡漏榜** | 雷达页内置 5 日等宽低价日历条，一眼锁定错峰最低出发日；独立 **捡漏** 页按近 30 天跌幅精选日韩亚太、国内错峰与周末往返好价。 |
 | **🎫 实体登机牌 × 30 天价格心跳** | 每个后台蹲守任务都是一张带打孔撕票线的实体票卡：**右滑重扫、左滑暂停/撕毁**；点开查看 30 天 SVG 价格心跳曲线（手指滑动带机械表冠刻度触感）、**¥50 刻度心理目标价滑块**与 **12306 / 航司官网直达购票**。 |
-| **✦ AI Agent × 0-Token 规则引擎** | 点击底部中央 `✦` 唤醒 Agent，一句自然语言（如 *“下周五上海坐高铁去北京，复兴号 600 内提醒”*）直接生成监控任务。后台用 **0 Token 规则引擎** 计算历史最低价、30 天分位与跌幅，仅在语义解析与购票建议时调用模型，支持 **BYOK** 自带 API Key。 |
+| **✦ AI Agent × 0-Token 规则引擎** | 点击底部中央 `✦` 唤醒 Agent，一句自然语言（如 *“下周五上海坐高铁去北京，复兴号 600 内提醒”*）直接生成监控任务。后台用 **0 Token 规则引擎** 计算历史最低价、30 天分位与跌幅，仅在语义解析与购票建议时由服务端统一调用模型（内置限流、建议缓存与无模型兜底文案）。 |
 | **🫧 Apple 液态玻璃 × 120fps 手感** | **Flighty × Apple** 极简纸白 / 深空暗黑双主题一键切换、iOS 26 同款液态玻璃滑动透镜 5 键底栏，动效严格遵循 `animate-expo` 规范并内置 `ReduceMotion` 无障碍降级。 |
 
 ---
@@ -38,7 +38,7 @@
 flowchart LR
   subgraph Mobile["Mobile · Expo React Native (TypeScript)"]
     UI["Radar / Deals / Boarding / Settings<br/>Liquid Glass Dock · Reanimated 4 · Haptics"]
-    API["Typed API Client<br/>X-Device-Id · X-LLM-API-Key"]
+    API["Typed API Client<br/>X-Device-Id"]
     UI --> API
   end
 
@@ -117,7 +117,8 @@ npx expo lint
 | `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | 成对配置，启用 Amadeus Test 机票源。 |
 | `SERPAPI_API_KEY` | 启用 SerpApi Google Flights 机票源。 |
 | `LLM_PROVIDER` / `LLM_MODEL` | 支持 `openai`、`deepseek`、`gemini` 及兼容接口模型名。 |
-| `LLM_API_KEY` / `X-LLM-API-Key` | 服务端密钥或移动端 **设置** 页 BYOK 密钥（请求头优先，本地 SecureStore 加密保存）。 |
+| `LLM_API_KEY` | 服务端统一托管的大模型 API 密钥（客户端无需也不接受透传密钥）。 |
+| `AGENT_RATE_LIMIT_PER_MINUTE` / `AGENT_RATE_LIMIT_PER_DAY` | 可选，按设备/IP 限制 AI 接口调用频率（默认每分钟 10 次、每天 60 次）。 |
 | `LLM_BASE_URL` | 可选，自定义 OpenAI 兼容网关根地址。 |
 | `EXPO_ACCESS_TOKEN` | 可选，Expo Push 增强鉴权令牌。 |
 

@@ -74,12 +74,10 @@ function normalizeAdvice(raw: Advice): Advice {
 
 export class AirPulseClient {
   private baseUrl: string;
-  private llmApiKey: string;
   private deviceId: string;
 
-  constructor(baseUrl = DEFAULT_BASE_URL, llmApiKey = '', deviceId = '') {
+  constructor(baseUrl = DEFAULT_BASE_URL, deviceId = '') {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
-    this.llmApiKey = llmApiKey;
     this.deviceId = deviceId;
   }
 
@@ -91,19 +89,11 @@ export class AirPulseClient {
     return this.baseUrl;
   }
 
-  setLlmApiKey(key: string) {
-    this.llmApiKey = key.trim();
-  }
-
   setDeviceId(id: string) {
     this.deviceId = id.trim();
   }
 
-  private async request<T>(
-    path: string,
-    options: RequestInit = {},
-    attachLlmKey = false
-  ): Promise<T> {
+  private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -113,10 +103,6 @@ export class AirPulseClient {
       ...(this.deviceId ? { 'X-Device-Id': this.deviceId } : {}),
       ...(options.headers as Record<string, string> | undefined),
     };
-
-    if (attachLlmKey && this.llmApiKey) {
-      headers['X-LLM-API-Key'] = this.llmApiKey;
-    }
 
     try {
       const res = await fetch(`${this.baseUrl}${path}`, {
@@ -174,14 +160,10 @@ export class AirPulseClient {
   }
 
   async parseAgentPrompt(prompt: string): Promise<AgentParseResult> {
-    const raw = await this.request<Record<string, unknown>>(
-      '/api/v1/agent/parse',
-      {
-        method: 'POST',
-        body: JSON.stringify({ prompt }),
-      },
-      true
-    );
+    const raw = await this.request<Record<string, unknown>>('/api/v1/agent/parse', {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
+    });
 
     if (Array.isArray(raw.missing_fields)) {
       return {
@@ -247,11 +229,7 @@ export class AirPulseClient {
   }
 
   async getWatchAdvice(id: string): Promise<Advice> {
-    const res = await this.request<Advice>(
-      `/api/v1/watches/${id}/advice`,
-      { method: 'GET' },
-      true
-    );
+    const res = await this.request<Advice>(`/api/v1/watches/${id}/advice`, { method: 'GET' });
     return normalizeAdvice(res);
   }
 

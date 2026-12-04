@@ -47,7 +47,7 @@ Live 模式的监控及推送注册请求需要 `X-Device-Id`。客户端应生�
 
 ## Agent
 
-设置 `LLM_PROVIDER=openai|deepseek|gemini` 和供应商支持的 `LLM_MODEL`。`LLM_API_KEY` 提供服务器凭据，`X-LLM-API-Key` 可为本次解析或建议请求覆盖该凭据。兼容服务可以通过 `LLM_BASE_URL` 配置，填写到 `/chat/completions` 的上一级。LLM 配置缺失时，Agent 请求返回 `503`。生成建议时，发送给 LLM 的内容为价格统计。 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) · [Gemini OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
+设置 `LLM_PROVIDER=openai|deepseek|gemini`、供应商支持的 `LLM_MODEL` 与服务端 `LLM_API_KEY`（由后端统一托管，不接受客户端透传密钥）。兼容服务可以通过 `LLM_BASE_URL` 配置，填写到 `/chat/completions` 的上一级。可通过 `AGENT_RATE_LIMIT_PER_MINUTE` / `AGENT_RATE_LIMIT_PER_DAY` 配置按设备/IP 限流（超限返回 `429`）。LLM 配置缺失时，`/agent/parse` 返回 `503`；购票建议接口会按价格统计结果缓存，并在 LLM 未配置、限流或上游异常时自动降级为规则文案。生成建议时，发送给 LLM 的内容仅为价格统计。 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) · [Gemini OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
 
 ## 测试
 

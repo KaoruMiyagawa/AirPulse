@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
 import { apiClient, DEFAULT_BASE_URL } from '../api/client';
 import {
   buildAdviceFromHistory,
@@ -16,7 +15,13 @@ const KEY_BASE_URL = 'airpulse.baseUrl';
 const KEY_AIRLINES = 'airpulse.preferredAirlines';
 const KEY_NOTIF_ENABLED = 'airpulse.notificationsEnabled';
 const KEY_DEVICE_ID = 'airpulse.deviceId';
-const SECURE_LLM_KEY = 'airpulse_llm_api_key';
+const KEY_DEFAULT_ORIGIN = 'airpulse.defaultOrigin';
+const KEY_ALERT_STRATEGY = 'airpulse.alertStrategy';
+const KEY_QUIET_ENABLED = 'airpulse.quietHoursEnabled';
+const KEY_QUIET_PRESET = 'airpulse.quietHoursPreset';
+
+export type AlertStrategy = 'target_and_low' | 'target_only';
+export type QuietHoursPreset = '23:00-07:30' | '22:00-08:00' | '00:00-07:00';
 
 function generateUuidV4(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -29,11 +34,17 @@ function generateUuidV4(): string {
 interface AppStoreValue {
   baseUrl: string;
   setBaseUrl: (url: string) => Promise<void>;
-  llmApiKey: string;
-  setLlmApiKey: (key: string) => Promise<void>;
+  defaultOrigin: string;
+  setDefaultOrigin: (code: string) => void;
   preferredAirlines: string[];
   togglePreferredAirline: (code: string) => void;
   notificationsEnabled: boolean;
+  alertStrategy: AlertStrategy;
+  setAlertStrategy: (strategy: AlertStrategy) => void;
+  quietHoursEnabled: boolean;
+  setQuietHoursEnabled: (enabled: boolean) => void;
+  quietHoursPreset: QuietHoursPreset;
+  setQuietHoursPreset: (preset: QuietHoursPreset) => void;
   pushToken: string | null;
   pushStatusNote: string | null;
   setNotificationsEnabled: (enabled: boolean) => Promise<void>;
@@ -82,9 +93,12 @@ async function enrichRemoteWatch(watch: Watch): Promise<EnrichedWatch> {
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [baseUrl, setBaseUrlState] = useState(DEFAULT_BASE_URL);
-  const [llmApiKey, setLlmApiKeyState] = useState('');
+  const [defaultOrigin, setDefaultOriginState] = useState('SHA');
   const [preferredAirlines, setPreferredAirlines] = useState<string[]>(['MU', 'NH']);
   const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
+  const [alertStrategy, setAlertStrategyState] = useState<AlertStrategy>('target_and_low');
+  const [quietHoursEnabled, setQuietHoursEnabledState] = useState(true);
+  const [quietHoursPreset, setQuietHoursPresetState] = useState<QuietHoursPreset>('23:00-07:30');
   const [pushToken, setPushToken] = useState<string | null>(null);
   const [pushStatusNote, setPushStatusNote] = useState<string | null>(null);
   const [isBackendOnline, setIsBackendOnline] = useState(false);
@@ -115,12 +129,24 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [savedUrl, savedAirlines, savedNotif, savedDeviceId, savedKey] = await Promise.all([
+      const [
+        savedUrl,
+        savedAirlines,
+        savedNotif,
+        savedDeviceId,
+        savedOrigin,
+        savedStrategy,
+        savedQuietEnabled,
+        savedQuietPreset,
+      ] = await Promise.all([
         AsyncStorage.getItem(KEY_BASE_URL),
         AsyncStorage.getItem(KEY_AIRLINES),
         AsyncStorage.getItem(KEY_NOTIF_ENABLED),
         AsyncStorage.getItem(KEY_DEVICE_ID),
-        SecureStore.getItemAsync(SECURE_LLM_KEY).catch(() => null),
+        AsyncStorage.getItem(KEY_DEFAULT_ORIGIN),
+        AsyncStorage.getItem(KEY_ALERT_STRATEGY),
+        AsyncStorage.getItem(KEY_QUIET_ENABLED),
+        AsyncStorage.getItem(KEY_QUIET_PRESET),
       ]);
 
       if (!active) return;
@@ -135,15 +161,27 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         setBaseUrlState(savedUrl);
         apiClient.setBaseUrl(savedUrl);
       }
+      if (savedOrigin) {
+        setDefaultOriginState(savedOrigin);
+      }
       if (savedAirlines) {
         try {
           const parsed = JSON.parse(savedAirlines);
           if (Array.isArray(parsed)) setPreferredAirlines(parsed);
         } catch {}
       }
-      if (savedKey) {
-        setLlmApiKeyState(savedKey);
-        apiClient.setLlmApiKey(savedKey);
+      if (savedStrategy === 'target_and_low' || savedStrategy === 'target_only') {
+        setAlertStrategyState(savedStrategy);
+      }
+      if (savedQuietEnabled !== null) {
+        setQuietHoursEnabledState(savedQuietEnabled !== 'false');
+      }
+      if (
+        savedQuietPreset === '23:00-07:30' ||
+        savedQuietPreset === '22:00-08:00' ||
+        savedQuietPreset === '00:00-07:00'
+      ) {
+        setQuietHoursPresetState(savedQuietPreset);
       }
 
       const notifOn = savedNotif !== 'false';
@@ -173,15 +211,24 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem(KEY_BASE_URL, cleaned);
   }, []);
 
-  const setLlmApiKey = useCallback(async (key: string) => {
-    const trimmed = key.trim();
-    setLlmApiKeyState(trimmed);
-    apiClient.setLlmApiKey(trimmed);
-    if (trimmed) {
-      await SecureStore.setItemAsync(SECURE_LLM_KEY, trimmed).catch(() => {});
-    } else {
-      await SecureStore.deleteItemAsync(SECURE_LLM_KEY).catch(() => {});
-    }
+  const setDefaultOrigin = useCallback((code: string) => {
+    setDefaultOriginState(code);
+    AsyncStorage.setItem(KEY_DEFAULT_ORIGIN, code).catch(() => {});
+  }, []);
+
+  const setAlertStrategy = useCallback((strategy: AlertStrategy) => {
+    setAlertStrategyState(strategy);
+    AsyncStorage.setItem(KEY_ALERT_STRATEGY, strategy).catch(() => {});
+  }, []);
+
+  const setQuietHoursEnabled = useCallback((enabled: boolean) => {
+    setQuietHoursEnabledState(enabled);
+    AsyncStorage.setItem(KEY_QUIET_ENABLED, String(enabled)).catch(() => {});
+  }, []);
+
+  const setQuietHoursPreset = useCallback((preset: QuietHoursPreset) => {
+    setQuietHoursPresetState(preset);
+    AsyncStorage.setItem(KEY_QUIET_PRESET, preset).catch(() => {});
   }, []);
 
   const togglePreferredAirline = useCallback((code: string) => {
@@ -371,11 +418,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         baseUrl,
         setBaseUrl,
-        llmApiKey,
-        setLlmApiKey,
+        defaultOrigin,
+        setDefaultOrigin,
         preferredAirlines,
         togglePreferredAirline,
         notificationsEnabled,
+        alertStrategy,
+        setAlertStrategy,
+        quietHoursEnabled,
+        setQuietHoursEnabled,
+        quietHoursPreset,
+        setQuietHoursPreset,
         pushToken,
         pushStatusNote,
         setNotificationsEnabled,

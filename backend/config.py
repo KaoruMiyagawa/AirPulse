@@ -37,3 +37,5 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
+    agent_rate_limit_per_minute: int = 10
+    agent_rate_limit_per_day: int = 60

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import UUID4
 
-from .agent import AgentUnavailable, PriceAgent, WatchIntent
+from .agent import AgentRateLimitExceeded, AgentUnavailable, PriceAgent, WatchIntent
 from .cache import CACHE_SCHEMA, SearchCache
 from .config import DEMO_DEVICE, Settings, business_date
 from .models import Advice, ParseRequest, PriceSnapshot, PushToken, ScanResult, SearchQuery, SearchResult, Watch, WatchPatch, WatchRule
@@ -25,7 +25,6 @@ from .upstream import UpstreamError
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
 DeviceHeader = Annotated[UUID4 | None, Header(alias="X-Device-Id")]
-LLMKey = Annotated[str | None, Header(alias="X-LLM-API-Key", min_length=1)]
 
 
 @dataclass
@@ -97,12 +96,13 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
     app = FastAPI(title="AirPulse", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware, allow_origins=config.cors_origins, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-Device-Id", "X-LLM-API-Key"],
+        allow_headers=["Content-Type", "X-Device-Id"],
     )
     app.include_router(router)
     app.add_api_route("/health", health, methods=["GET"])
     app.add_exception_handler(UpstreamError, upstream_error)
     app.add_exception_handler(AgentUnavailable, agent_unavailable)
+    app.add_exception_handler(AgentRateLimitExceeded, agent_rate_limited)
     return app
 
 
@@ -113,6 +113,21 @@ async def upstream_error(request: Request, exc: UpstreamError) -> JSONResponse:
 
 async def agent_unavailable(request: Request, exc: AgentUnavailable) -> JSONResponse:
     return JSONResponse({"detail": str(exc)}, status_code=503)
+
+
+async def agent_rate_limited(request: Request, exc: AgentRateLimitExceeded) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=429)
+
+
+def _rate_limit_key(request: Request, device_id: UUID | None) -> str:
+    if device_id is not None:
+        return f"device:{device_id}"
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return f"ip:{forwarded.split(',')[0].strip()}"
+    if request.client and request.client.host:
+        return f"ip:{request.client.host}"
+    return "anonymous"
 
 
 async def health() -> dict[str, str]:
@@ -127,8 +142,10 @@ async def search(query: Annotated[SearchQuery, Query()], services: Service) -> S
 
 
 @router.post("/agent/parse")
-async def parse_intent(body: ParseRequest, services: Service, api_key: LLMKey = None) -> WatchIntent:
-    intent = await services.agent.parse_watch_intent(body.prompt, api_key)
+async def parse_intent(
+    body: ParseRequest, request: Request, services: Service, device_id: DeviceHeader = None
+) -> WatchIntent:
+    intent = await services.agent.parse_watch_intent(body.prompt, _rate_limit_key(request, device_id))
     if isinstance(intent, WatchRule):
         services.check_query(intent.query)
     return intent
@@ -211,12 +228,12 @@ async def watch_history(watch_id: UUID, device: DeviceId, services: Service) -> 
 
 
 @router.get("/watches/{watch_id}/advice")
-async def watch_advice(watch_id: UUID, device: DeviceId, services: Service, api_key: LLMKey = None) -> Advice:
+async def watch_advice(watch_id: UUID, request: Request, device: DeviceId, services: Service) -> Advice:
     watch = await owned_watch(services.store, device, watch_id)
     history = await services.store.history(watch.id, services.cache.key(watch.query))
     if not history:
         raise HTTPException(409, "Watch has no price snapshots")
-    return await services.agent.summarize_price_pattern(history, watch.target_price, api_key)
+    return await services.agent.summarize_price_pattern(history, watch.target_price, _rate_limit_key(request, device))
 
 
 app = create_app()

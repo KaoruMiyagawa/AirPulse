@@ -30,13 +30,31 @@ export default function RadarScreen() {
   const { palette, isDark, toggleLightDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isBackendOnline, searchFlights, addWatch } = useAppStore();
+  const { isBackendOnline, searchFlights, addWatch, defaultOrigin } = useAppStore();
 
   const [transportType, setTransportType] = useState<TransportType>('flight');
-  const [origin, setOrigin] = useState('SHA');
-  const [destination, setDestination] = useState('TYO');
-  const lastFlightRoute = useRef({ origin: 'SHA', destination: 'TYO' });
-  const lastTrainRoute = useRef({ origin: 'SHA', destination: 'BJS' });
+  const [origin, setOrigin] = useState(defaultOrigin);
+  const [destination, setDestination] = useState(() => (defaultOrigin === 'TYO' ? 'SHA' : 'TYO'));
+  const lastFlightRoute = useRef({
+    origin: defaultOrigin,
+    destination: defaultOrigin === 'TYO' ? 'SHA' : 'TYO',
+  });
+  const lastTrainRoute = useRef({
+    origin: RAIL_STATION_MAP[defaultOrigin] ? defaultOrigin : 'SHA',
+    destination: defaultOrigin === 'BJS' ? 'SHA' : 'BJS',
+  });
+
+  useEffect(() => {
+    setOrigin(defaultOrigin);
+    setDestination((prev) => (prev === defaultOrigin ? (defaultOrigin === 'TYO' ? 'SHA' : 'TYO') : prev));
+    lastFlightRoute.current.origin = defaultOrigin;
+    if (RAIL_STATION_MAP[defaultOrigin]) {
+      lastTrainRoute.current.origin = defaultOrigin;
+      if (lastTrainRoute.current.destination === defaultOrigin) {
+        lastTrainRoute.current.destination = defaultOrigin === 'BJS' ? 'SHA' : 'BJS';
+      }
+    }
+  }, [defaultOrigin]);
 
   const [date, setDate] = useState(() => formatIsoDate(addDays(new Date(), 7)));
   const [isRoundTrip, setIsRoundTrip] = useState(false);
