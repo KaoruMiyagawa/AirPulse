@@ -1,4 +1,4 @@
-import { addDays, AIRLINE_MAP, formatIsoDate } from '../constants/aviation';
+import { addDays, AIRLINE_MAP, AIRPORT_MAP, formatIsoDate, isSameAirportCity } from '../constants/aviation';
 import { RAIL_STATION_MAP, TRAIN_TYPE_MAP } from '../constants/rail';
 import {
   Advice,
@@ -9,8 +9,6 @@ import {
   TripOffer,
   WatchRule,
 } from './types';
-
-const INTL_CODES = new Set(['TYO', 'HND', 'NRT', 'OSA', 'KIX', 'HKG', 'SIN', 'ICN']);
 
 const RAIL_CORRIDORS: Record<string, { fare: number; mins: number; hasC: boolean }> = {
   'BJS-SHA': { fare: 553, mins: 268, hasC: false },
@@ -94,44 +92,109 @@ export function generateFallbackSearch(query: SearchQuery): SearchResult {
   if (query.transport_type === 'train') {
     return generateFallbackTrainSearch(query);
   }
-  const isIntl = INTL_CODES.has(query.origin) || INTL_CODES.has(query.destination);
-  const allCodes = isIntl
-    ? ['MU', 'CZ', 'CA', 'HO', 'NH', 'JL', 'CX', 'SQ', 'KE', '9C', 'MM']
-    : ['MU', 'CZ', 'CA', 'HU', 'MF', 'HO', 'ZH', '3U', 'SC', '9C'];
+  const now = new Date();
+  if (isSameAirportCity(query.origin, query.destination)) {
+    return { offers: [], fetched_at: now.toISOString() };
+  }
+
+  const originRegion = AIRPORT_MAP[query.origin]?.region ?? 'domestic';
+  const destRegion = AIRPORT_MAP[query.destination]?.region ?? 'domestic';
+  const regions = new Set([originRegion, destRegion]);
+  const pair = new Set([query.origin, query.destination]);
+
+  let tier: 'domestic' | 'hmt' | 'jp_kr' | 'sea' | 'middle_east' | 'europe' | 'oceania' | 'americas' = 'domestic';
+  if (regions.has('americas_oceania')) {
+    tier = pair.has('SYD') || pair.has('MEL') || pair.has('AKL') ? 'oceania' : 'americas';
+  } else if (regions.has('europe_me')) {
+    tier = pair.has('DXB') || pair.has('DOH') || pair.has('IST') ? 'middle_east' : 'europe';
+  } else if (regions.has('sea')) {
+    tier = 'sea';
+  } else if (regions.has('jp_kr')) {
+    tier = 'jp_kr';
+  } else if (regions.has('hmt')) {
+    tier = 'hmt';
+  }
+
+  const carrierMap: Record<typeof tier, string[]> = {
+    domestic: ['MU', 'CZ', 'CA', 'HO', '9C', 'AQ', 'KN', '8L', 'PN', 'HU', 'MF', 'ZH', '3U', 'SC'],
+    hmt: ['MU', 'CZ', 'CA', 'CX', 'HO', '9C', 'UO'],
+    jp_kr: ['MU', 'CZ', 'CA', 'HO', 'NH', 'JL', 'KE', '9C', 'AQ', 'MM'],
+    sea: ['MU', 'CZ', 'CA', 'HO', 'SQ', 'TG', 'MH', '9C', 'AQ', 'AK', 'TR'],
+    middle_east: ['CA', 'MU', 'CZ', 'EK'],
+    europe: ['CA', 'MU', 'CZ', 'LH', 'AF', 'BA', 'EK'],
+    oceania: ['CZ', 'MU', 'CA', 'QF', 'SQ', 'TR'],
+    americas: ['CA', 'MU', 'CZ', 'UA', 'CX'],
+  };
+
+  const allCodes = carrierMap[tier];
   const carriers =
     query.airlines.length > 0
       ? allCodes.filter((c) => query.airlines.includes(c))
-      : allCodes.slice(0, 7);
+      : allCodes.slice(0, 9);
 
-  const baseTable: Record<string, { hour: number; base: number }> = {
+  const tierProfile: Record<typeof tier, { surcharge: number; tax: number; mins: number; step: number }> = {
+    domestic: { surcharge: 0, tax: 90, mins: 125, step: 10 },
+    hmt: { surcharge: 320, tax: 260, mins: 145, step: 10 },
+    jp_kr: { surcharge: 420, tax: 340, mins: 170, step: 10 },
+    sea: { surcharge: 640, tax: 390, mins: 295, step: 20 },
+    middle_east: { surcharge: 1980, tax: 680, mins: 540, step: 50 },
+    europe: { surcharge: 2680, tax: 860, mins: 690, step: 50 },
+    oceania: { surcharge: 2490, tax: 790, mins: 630, step: 50 },
+    americas: { surcharge: 3480, tax: 980, mins: 780, step: 50 },
+  };
+
+  const baseTable: Record<string, { hour: number; base: number; longHaul?: boolean }> = {
     MU: { hour: 9, base: 640 },
     CZ: { hour: 11, base: 680 },
     CA: { hour: 13, base: 740 },
     HU: { hour: 10, base: 660 },
     MF: { hour: 14, base: 690 },
-    HO: { hour: 12, base: 610 },
+    HO: { hour: 12, base: 560 },
     ZH: { hour: 15, base: 670 },
     '3U': { hour: 16, base: 630 },
     SC: { hour: 8, base: 620 },
     NH: { hour: 10, base: 1290 },
     JL: { hour: 14, base: 1340 },
     CX: { hour: 11, base: 1180 },
-    SQ: { hour: 13, base: 1420 },
+    SQ: { hour: 13, base: 1480 },
     KE: { hour: 12, base: 1120 },
-    '9C': { hour: 18, base: 420 },
+    TG: { hour: 14, base: 1320 },
+    MH: { hour: 16, base: 1260 },
+    LH: { hour: 11, base: 3580, longHaul: true },
+    AF: { hour: 12, base: 3620, longHaul: true },
+    BA: { hour: 11, base: 3690, longHaul: true },
+    EK: { hour: 23, base: 3180, longHaul: true },
+    QF: { hour: 19, base: 3290, longHaul: true },
+    UA: { hour: 15, base: 4280, longHaul: true },
+    '9C': { hour: 18, base: 390 },
+    AQ: { hour: 7, base: 360 },
+    KN: { hour: 19, base: 390 },
+    '8L': { hour: 17, base: 410 },
+    PN: { hour: 20, base: 400 },
+    UO: { hour: 21, base: 690 },
+    TR: { hour: 22, base: 820 },
     MM: { hour: 20, base: 460 },
+    AK: { hour: 21, base: 520 },
   };
 
-  const now = new Date();
+  const profile = tierProfile[tier];
   const routeSeed = hashSeed(`${query.origin}-${query.destination}-${query.date}`);
 
   const offers: TripOffer[] = carriers.map((code, idx) => {
     const info = baseTable[code] ?? { hour: 10, base: 680 };
-    const variance = ((routeSeed + idx * 73) % 18) * 10 - 80;
-    const base = Math.max(260, info.base + (isIntl && code !== 'NH' ? 420 : 0) + variance);
-    const tax = isIntl ? 380 + ((routeSeed + idx) % 3) * 30 : 90;
+    const variance = ((routeSeed + idx * 73) % 15) * profile.step - 7 * profile.step;
+    let extra = 0;
+    if (tier !== 'domestic' && !info.longHaul) {
+      if (['NH', 'JL', 'CX', 'UO', 'SQ', 'TR', 'KE', 'TG', 'MH'].includes(code)) {
+        extra = ['europe', 'oceania', 'americas'].includes(tier) ? profile.surcharge - 750 : 0;
+      } else {
+        extra = profile.surcharge;
+      }
+    }
+    const base = Math.max(260, info.base + extra + variance);
+    const tax = profile.tax + ((routeSeed + idx) % 3) * (tier === 'domestic' ? 0 : 30);
     const depMinute = ((routeSeed + idx * 17) % 12) * 5;
-    const durMins = (isIntl ? 175 : 115) + ((routeSeed + idx * 13) % 8) * 5;
+    const durMins = profile.mins + ((routeSeed + idx * 13) % 8) * 5;
 
     const dep = new Date(`${query.date}T${String(info.hour).padStart(2, '0')}:${String(depMinute).padStart(2, '0')}:00`);
     const arr = new Date(dep.getTime() + durMins * 60000);

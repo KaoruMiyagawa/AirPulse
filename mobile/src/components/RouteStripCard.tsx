@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -9,11 +9,14 @@ import {
   addDays,
   AIRLINE_MAP,
   AIRPORT_MAP,
+  AIRPORT_REGION_LABELS,
+  AirportRegion,
   AIRPORTS,
   formatCompactMD,
   formatIsoDate,
   formatShortDate,
   getAirportCity,
+  isSameAirportCity,
   parseIsoDate,
 } from '../constants/aviation';
 import {
@@ -66,8 +69,42 @@ export function RouteStripCard({
 }: RouteStripCardProps) {
   const { palette } = useTheme();
   const [pickerTarget, setPickerTarget] = useState<'origin' | 'destination' | 'date' | 'returnDate' | null>(null);
+  const [airportQuery, setAirportQuery] = useState('');
+  const [airportRegion, setAirportRegion] = useState<'popular' | AirportRegion>('popular');
   const rotation = useSharedValue(0);
   const isTrain = transportType === 'train';
+
+  const closePicker = () => {
+    setPickerTarget(null);
+    setAirportQuery('');
+  };
+
+  const regionTabs: ('popular' | AirportRegion)[] = [
+    'popular',
+    'domestic',
+    'hmt',
+    'jp_kr',
+    'sea',
+    'europe_me',
+    'americas_oceania',
+  ];
+
+  const filteredAirports = useMemo(() => {
+    const q = airportQuery.trim().toLowerCase();
+    if (q) {
+      return AIRPORTS.filter(
+        (ap) =>
+          ap.code.toLowerCase().includes(q) ||
+          ap.city.toLowerCase().includes(q) ||
+          ap.airport.toLowerCase().includes(q) ||
+          ap.pinyin.toLowerCase().includes(q)
+      );
+    }
+    if (airportRegion === 'popular') {
+      return AIRPORTS.filter((ap) => ap.popular);
+    }
+    return AIRPORTS.filter((ap) => ap.region === airportRegion);
+  }, [airportQuery, airportRegion]);
 
   const swapAnimStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
@@ -292,8 +329,8 @@ export function RouteStripCard({
       {/* Phone-Framed Reanimated Spring Picker */}
       <SpringSheet
         visible={pickerTarget !== null}
-        onClose={() => setPickerTarget(null)}
-        maxHeightPercent={0.68}
+        onClose={closePicker}
+        maxHeightPercent={0.76}
       >
         <View style={styles.sheetHeader}>
           <Text style={[styles.sheetTitle, { color: palette.text }]}>
@@ -309,12 +346,80 @@ export function RouteStripCard({
                   ? '选择返程日期'
                   : '选择出发日期'}
           </Text>
-          <Pressable onPress={() => setPickerTarget(null)} hitSlop={12}>
+          <Pressable onPress={closePicker} hitSlop={12}>
             <Ionicons name="close" size={20} color={palette.textMuted} />
           </Pressable>
         </View>
 
-        <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+        {!isTrain && (pickerTarget === 'origin' || pickerTarget === 'destination') && (
+          <View style={styles.airportFilterWrap}>
+            <View
+              style={[
+                styles.airportSearchBox,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}
+            >
+              <Ionicons name="search" size={15} color={palette.textMuted} />
+              <TextInput
+                value={airportQuery}
+                onChangeText={setAirportQuery}
+                placeholder="搜城市 / 机场 / 拼音 / 三字码（如 曼谷 / BKK）"
+                placeholderTextColor={palette.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[styles.airportSearchInput, { color: palette.text }]}
+              />
+              {airportQuery.length > 0 && (
+                <Pressable onPress={() => setAirportQuery('')} hitSlop={8}>
+                  <Ionicons name="close-circle" size={16} color={palette.textMuted} />
+                </Pressable>
+              )}
+            </View>
+
+            {airportQuery.trim().length === 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.regionTabRow}
+              >
+                {regionTabs.map((key) => {
+                  const active = airportRegion === key;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setAirportRegion(key);
+                      }}
+                      style={[
+                        styles.regionTab,
+                        {
+                          backgroundColor: active ? palette.text : palette.surfaceMuted,
+                          borderColor: active ? palette.text : palette.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.regionTabText,
+                          { color: active ? palette.bg : palette.textSecondary },
+                        ]}
+                      >
+                        {AIRPORT_REGION_LABELS[key]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        )}
+
+        <ScrollView
+          style={styles.sheetList}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {pickerTarget === 'date' || pickerTarget === 'returnDate'
             ? (pickerTarget === 'returnDate' ? returnDates : upcomingDates).map((iso) => {
                 const active = iso === (pickerTarget === 'returnDate' ? returnDate : date);
@@ -332,7 +437,7 @@ export function RouteStripCard({
                       Haptics.selectionAsync();
                       if (pickerTarget === 'returnDate') onChangeReturnDate(iso);
                       else onChangeDate(iso);
-                      setPickerTarget(null);
+                      closePicker();
                     }}
                   >
                     <Text
@@ -376,7 +481,7 @@ export function RouteStripCard({
                         Haptics.selectionAsync();
                         if (pickerTarget === 'origin') onChangeOrigin(st.code);
                         else onChangeDestination(st.code);
-                        setPickerTarget(null);
+                        closePicker();
                       }}
                     >
                       <View style={styles.optionLeft}>
@@ -398,59 +503,67 @@ export function RouteStripCard({
                     </Pressable>
                   );
                 })
-              : AIRPORTS.map((ap) => {
-                const active =
-                  (pickerTarget === 'origin' && ap.code === origin) ||
-                  (pickerTarget === 'destination' && ap.code === destination);
-                const disabled =
-                  (pickerTarget === 'origin' && ap.code === destination) ||
-                  (pickerTarget === 'destination' && ap.code === origin);
-                return (
-                  <Pressable
-                    key={ap.code}
-                    disabled={disabled}
-                    style={[
-                      styles.optionRow,
-                      {
-                        borderBottomColor: palette.hairline,
-                        backgroundColor: active ? palette.accentSoft : 'transparent',
-                        opacity: disabled ? 0.35 : 1,
-                      },
-                    ]}
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      if (pickerTarget === 'origin') onChangeOrigin(ap.code);
-                      else onChangeDestination(ap.code);
-                      setPickerTarget(null);
-                    }}
-                  >
-                    <View style={styles.optionLeft}>
-                      <Text
-                        style={[
-                          styles.optionCode,
-                          tabularNums,
-                          { color: active ? palette.radarArc : palette.text },
-                        ]}
-                      >
-                        {ap.code}
-                      </Text>
-                      <Text style={[styles.optionPrimary, { color: palette.text }]}>
-                        {ap.city}
-                      </Text>
-                      {ap.isCityGroup && (
-                        <View style={[styles.cityGroupTag, { backgroundColor: palette.heroGlow }]}>
-                          <Text style={[styles.cityGroupText, { color: palette.radarArc }]}>
-                            同城多机场
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
-                      {ap.airport}
+              : filteredAirports.length === 0
+                ? (
+                  <View style={styles.emptySearchWrap}>
+                    <Text style={[styles.emptySearchText, { color: palette.textMuted }]}>
+                      未找到匹配的城市或机场，试试输入三字码（如 BKK / LHR）
                     </Text>
-                  </Pressable>
-                );
-              })}
+                  </View>
+                )
+                : filteredAirports.map((ap) => {
+                  const active =
+                    (pickerTarget === 'origin' && ap.code === origin) ||
+                    (pickerTarget === 'destination' && ap.code === destination);
+                  const disabled =
+                    (pickerTarget === 'origin' && isSameAirportCity(ap.code, destination)) ||
+                    (pickerTarget === 'destination' && isSameAirportCity(ap.code, origin));
+                  return (
+                    <Pressable
+                      key={ap.code}
+                      disabled={disabled}
+                      style={[
+                        styles.optionRow,
+                        {
+                          borderBottomColor: palette.hairline,
+                          backgroundColor: active ? palette.accentSoft : 'transparent',
+                          opacity: disabled ? 0.35 : 1,
+                        },
+                      ]}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        if (pickerTarget === 'origin') onChangeOrigin(ap.code);
+                        else onChangeDestination(ap.code);
+                        closePicker();
+                      }}
+                    >
+                      <View style={styles.optionLeft}>
+                        <Text
+                          style={[
+                            styles.optionCode,
+                            tabularNums,
+                            { color: active ? palette.radarArc : palette.text },
+                          ]}
+                        >
+                          {ap.code}
+                        </Text>
+                        <Text style={[styles.optionPrimary, { color: palette.text }]}>
+                          {ap.city}
+                        </Text>
+                        {ap.isCityGroup && (
+                          <View style={[styles.cityGroupTag, { backgroundColor: palette.heroGlow }]}>
+                            <Text style={[styles.cityGroupText, { color: palette.radarArc }]}>
+                              同城多机场
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.optionSecondary, { color: palette.textMuted }]}>
+                        {ap.airport}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
         </ScrollView>
       </SpringSheet>
     </>
@@ -643,5 +756,47 @@ const styles = StyleSheet.create({
   },
   optionSecondary: {
     fontSize: 11,
+  },
+  airportFilterWrap: {
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  airportSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  airportSearchInput: {
+    flex: 1,
+    fontSize: 13,
+    padding: 0,
+  },
+  regionTabRow: {
+    gap: 7,
+    paddingRight: 8,
+  },
+  regionTab: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  regionTabText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  emptySearchWrap: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  emptySearchText: {
+    fontSize: 12,
+    textAlign: 'center',
   },
 });

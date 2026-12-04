@@ -31,7 +31,23 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: 'system', label: '跟随系统' },
 ];
 
-const HOME_ORIGIN_CODES = ['SHA', 'BJS', 'CAN', 'SZX', 'CTU', 'HGH', 'HKG'] as const;
+const HOME_ORIGIN_CODES = [
+  'SHA',
+  'BJS',
+  'CAN',
+  'SZX',
+  'CTU',
+  'HGH',
+  'CKG',
+  'XIY',
+  'NKG',
+  'WUH',
+  'CSX',
+  'XMN',
+  'TAO',
+  'KMG',
+  'HKG',
+] as const;
 
 const ALERT_STRATEGY_OPTIONS: { key: AlertStrategy; label: string }[] = [
   { key: 'target_and_low', label: '目标价 + 异常低位' },

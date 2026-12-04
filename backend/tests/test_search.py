@@ -49,7 +49,7 @@ def test_mock_provider_and_mobile_search_contract(settings, flight):
         assert client.get("/health").json() == {"status": "ok"}
         domestic = client.get("/api/v1/trips/search", params=flight).json()["offers"]
         international = client.get(SEARCH, params={**flight, "destination": "HND"}).json()["offers"]
-        assert {offer["carrier_code"] for offer in domestic} == {"MU", "CZ", "CA", "9C"}
+        assert {"MU", "CZ", "CA", "9C"} <= {offer["carrier_code"] for offer in domestic}
         assert "NH" in {offer["carrier_code"] for offer in international}
         for offers in (domestic, international):
             totals = [Decimal(offer["total_price"]) for offer in offers]
@@ -129,3 +129,19 @@ def test_live_failure_is_reported_and_never_cached(settings, flight, caplog):
         assert client.get(SEARCH, params=flight).json()["offers"] == []
         assert client.get(SEARCH, params=flight).json()["offers"] == []
         assert calls == 2
+
+
+def test_mock_flight_expanded_routes_and_same_city_guard(settings, flight):
+    day = flight["date"]
+    with TestClient(create_app(settings)) as client:
+        # Expanded international regions return regional carriers & realistic pricing
+        sin_offers = client.get(SEARCH, params={"origin": "SHA", "destination": "SIN", "date": day}).json()["offers"]
+        assert any(o["carrier_code"] == "SQ" for o in sin_offers)
+        bkk_offers = client.get(SEARCH, params={"origin": "CAN", "destination": "BKK", "date": day}).json()["offers"]
+        assert any(o["carrier_code"] == "TG" for o in bkk_offers)
+        lon_offers = client.get(SEARCH, params={"origin": "BJS", "destination": "LON", "date": day}).json()["offers"]
+        assert any(o["carrier_code"] == "BA" for o in lon_offers)
+        assert all(Decimal(o["total_price"]) >= Decimal("3000") for o in lon_offers)
+        # Same-city multi-airport pairs are rejected cleanly
+        assert client.get(SEARCH, params={"origin": "PVG", "destination": "SHA", "date": day}).json()["offers"] == []
+        assert client.get(SEARCH, params={"origin": "LHR", "destination": "LON", "date": day}).json()["offers"] == []

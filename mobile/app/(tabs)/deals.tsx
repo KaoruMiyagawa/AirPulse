@@ -1,22 +1,28 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { BookingSheet, BookingTarget } from '../../src/components/BookingSheet';
-import { addDays, AIRLINE_MAP, formatIsoDate, formatShortDate } from '../../src/constants/aviation';
+import {
+  addDays,
+  AIRLINE_MAP,
+  formatIsoDate,
+  formatShortDate,
+  getAirportCity,
+  isSameAirportCity,
+} from '../../src/constants/aviation';
 import { useAppStore } from '../../src/store/AppStore';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { cardShadow, tabularNums } from '../../src/theme/tokens';
 
-type DealCategory = 'all' | 'asia' | 'domestic' | 'weekend';
+type DealCategory = 'all' | 'domestic' | 'asia' | 'sea' | 'longhaul' | 'weekend';
 
-interface DealItem {
+interface DealTemplate {
   id: string;
   category: Exclude<DealCategory, 'all'>;
-  origin: string;
-  originCity: string;
+  defaultOrigin: string;
   destination: string;
   destCity: string;
   carrierCode: string;
@@ -27,19 +33,27 @@ interface DealItem {
   note: string;
 }
 
+interface DealItem extends DealTemplate {
+  origin: string;
+  originCity: string;
+}
+
 const CATEGORIES: { key: DealCategory; label: string }[] = [
   { key: 'all', label: '全部捡漏' },
-  { key: 'asia', label: '日韩亚太' },
   { key: 'domestic', label: '国内错峰' },
+  { key: 'asia', label: '日韩港澳' },
+  { key: 'sea', label: '东南亚' },
+  { key: 'longhaul', label: '洲际特价' },
   { key: 'weekend', label: '周末往返' },
 ];
 
-const DEALS: DealItem[] = [
+const DEAL_ORIGIN_HUBS = ['SHA', 'BJS', 'CAN', 'SZX', 'CTU', 'HGH', 'CKG', 'XIY'] as const;
+
+const DEAL_TEMPLATES: DealTemplate[] = [
   {
-    id: 'deal-sha-osa',
+    id: 'deal-osa',
     category: 'asia',
-    origin: 'SHA',
-    originCity: '上海',
+    defaultOrigin: 'SHA',
     destination: 'OSA',
     destCity: '大阪',
     carrierCode: 'HO',
@@ -50,11 +64,10 @@ const DEALS: DealItem[] = [
     note: '吉祥含 20kg 托运 · 近 30 天历史低谷',
   },
   {
-    id: 'deal-sha-icn',
+    id: 'deal-sel',
     category: 'weekend',
-    origin: 'SHA',
-    originCity: '上海',
-    destination: 'ICN',
+    defaultOrigin: 'SHA',
+    destination: 'SEL',
     destCity: '首尔',
     carrierCode: 'KE',
     daysAhead: 6,
@@ -64,10 +77,35 @@ const DEALS: DealItem[] = [
     note: '周五晚飞周日回 · 大韩含 23kg 托运',
   },
   {
-    id: 'deal-sha-ctu',
+    id: 'deal-bkk',
+    category: 'sea',
+    defaultOrigin: 'CAN',
+    destination: 'BKK',
+    destCity: '曼谷',
+    carrierCode: 'TG',
+    daysAhead: 10,
+    price: 1260,
+    normalPrice: 1840,
+    dropPercent: 32,
+    note: '泰航含 25kg 托运 · 免签说走就走',
+  },
+  {
+    id: 'deal-syx',
     category: 'domestic',
-    origin: 'SHA',
-    originCity: '上海',
+    defaultOrigin: 'BJS',
+    destination: 'SYX',
+    destCity: '三亚',
+    carrierCode: 'HU',
+    daysAhead: 9,
+    price: 540,
+    normalPrice: 890,
+    dropPercent: 39,
+    note: '海航五星直飞 · 含 20kg 免费托运',
+  },
+  {
+    id: 'deal-ctu',
+    category: 'domestic',
+    defaultOrigin: 'SHA',
     destination: 'CTU',
     destCity: '成都',
     carrierCode: '3U',
@@ -75,13 +113,12 @@ const DEALS: DealItem[] = [
     price: 460,
     normalPrice: 740,
     dropPercent: 38,
-    note: '川航错峰含税直飞 · 含 20kg 托运',
+    note: '川航错峰含税直飞 · 特色餐食 + 20kg 行李',
   },
   {
-    id: 'deal-sha-tyo',
+    id: 'deal-tyo',
     category: 'asia',
-    origin: 'SHA',
-    originCity: '上海',
+    defaultOrigin: 'SHA',
     destination: 'TYO',
     destCity: '东京',
     carrierCode: 'NH',
@@ -92,46 +129,153 @@ const DEALS: DealItem[] = [
     note: '全日空五星直飞 · 含 2×23kg 行李',
   },
   {
-    id: 'deal-can-hkg',
-    category: 'weekend',
-    origin: 'SHA',
-    originCity: '上海',
-    destination: 'HKG',
-    destCity: '香港',
-    carrierCode: 'CX',
-    daysAhead: 9,
-    price: 790,
-    normalPrice: 1020,
-    dropPercent: 22,
-    note: '国泰直飞特惠 · 含 23kg 托运',
-  },
-  {
-    id: 'deal-bjs-sin',
-    category: 'asia',
-    origin: 'BJS',
-    originCity: '北京',
+    id: 'deal-sin',
+    category: 'sea',
+    defaultOrigin: 'BJS',
     destination: 'SIN',
     destCity: '新加坡',
     carrierCode: 'SQ',
     daysAhead: 18,
-    price: 1890,
-    normalPrice: 2560,
-    dropPercent: 26,
+    price: 1790,
+    normalPrice: 2480,
+    dropPercent: 28,
     note: '新航含 25kg 托运 · 机上免费 Wi-Fi',
+  },
+  {
+    id: 'deal-hkg',
+    category: 'weekend',
+    defaultOrigin: 'SZX',
+    destination: 'HKG',
+    destCity: '香港',
+    carrierCode: 'CX',
+    daysAhead: 7,
+    price: 760,
+    normalPrice: 1020,
+    dropPercent: 25,
+    note: '国泰直飞特惠 · 含 23kg 托运',
+  },
+  {
+    id: 'deal-kul',
+    category: 'sea',
+    defaultOrigin: 'CTU',
+    destination: 'KUL',
+    destCity: '吉隆坡',
+    carrierCode: 'MH',
+    daysAhead: 13,
+    price: 1180,
+    normalPrice: 1690,
+    dropPercent: 30,
+    note: '马航免签直飞 · 含 20kg 免费托运',
+  },
+  {
+    id: 'deal-xiy',
+    category: 'domestic',
+    defaultOrigin: 'HGH',
+    destination: 'XIY',
+    destCity: '西安',
+    carrierCode: 'MU',
+    daysAhead: 5,
+    price: 410,
+    normalPrice: 660,
+    dropPercent: 38,
+    note: '东航直飞低价窗口 · 含 23kg 行李',
+  },
+  {
+    id: 'deal-lon',
+    category: 'longhaul',
+    defaultOrigin: 'SHA',
+    destination: 'LON',
+    destCity: '伦敦',
+    carrierCode: 'BA',
+    daysAhead: 26,
+    price: 3890,
+    normalPrice: 5450,
+    dropPercent: 29,
+    note: '英航希思罗直飞 · 近期罕见含税低价',
+  },
+  {
+    id: 'deal-par',
+    category: 'longhaul',
+    defaultOrigin: 'BJS',
+    destination: 'PAR',
+    destCity: '巴黎',
+    carrierCode: 'AF',
+    daysAhead: 29,
+    price: 4120,
+    normalPrice: 5720,
+    dropPercent: 28,
+    note: '法航戴高乐直飞 · 含 23kg 托运行李',
+  },
+  {
+    id: 'deal-dxb',
+    category: 'longhaul',
+    defaultOrigin: 'CAN',
+    destination: 'DXB',
+    destCity: '迪拜',
+    carrierCode: 'EK',
+    daysAhead: 21,
+    price: 3360,
+    normalPrice: 4680,
+    dropPercent: 28,
+    note: '阿联酋航空 A380 执飞 · 含 30kg 行李',
+  },
+  {
+    id: 'deal-syd',
+    category: 'longhaul',
+    defaultOrigin: 'SZX',
+    destination: 'SYD',
+    destCity: '悉尼',
+    carrierCode: 'QF',
+    daysAhead: 24,
+    price: 3580,
+    normalPrice: 4920,
+    dropPercent: 27,
+    note: '澳航反季特惠 · 含 30kg 免费托运',
   },
 ];
 
 export default function DealsScreen() {
   const { palette } = useTheme();
   const router = useRouter();
-  const { addWatch } = useAppStore();
+  const { addWatch, defaultOrigin } = useAppStore();
   const [category, setCategory] = useState<DealCategory>('all');
+  const [originFilter, setOriginFilter] = useState<string>(defaultOrigin);
   const [bookingTarget, setBookingTarget] = useState<BookingTarget | null>(null);
 
-  const filtered = useMemo(
-    () => (category === 'all' ? DEALS : DEALS.filter((d) => d.category === category)),
-    [category]
-  );
+  useEffect(() => {
+    setOriginFilter(defaultOrigin);
+  }, [defaultOrigin]);
+
+  const originChips = useMemo(() => {
+    const hubs: string[] = [defaultOrigin, ...DEAL_ORIGIN_HUBS.filter((c) => c !== defaultOrigin)];
+    return ['ALL', ...hubs];
+  }, [defaultOrigin]);
+
+  const filtered = useMemo<DealItem[]>(() => {
+    const byCat =
+      category === 'all' ? DEAL_TEMPLATES : DEAL_TEMPLATES.filter((d) => d.category === category);
+
+    return byCat
+      .filter((d) => originFilter === 'ALL' || !isSameAirportCity(originFilter, d.destination))
+      .map((d) => {
+        const effectiveOrigin = originFilter === 'ALL' ? d.defaultOrigin : originFilter;
+        const offset =
+          originFilter === 'ALL' || effectiveOrigin === d.defaultOrigin
+            ? 0
+            : ((effectiveOrigin.charCodeAt(0) + d.destination.charCodeAt(0)) % 5 - 2) * 30;
+        const price = Math.max(320, d.price + offset);
+        const normalPrice = Math.max(price + 180, d.normalPrice + offset);
+        const dropPercent = Math.round(((normalPrice - price) / normalPrice) * 100);
+        return {
+          ...d,
+          origin: effectiveOrigin,
+          originCity: getAirportCity(effectiveOrigin),
+          price,
+          normalPrice,
+          dropPercent,
+        };
+      });
+  }, [category, originFilter]);
 
   const handleWatchDeal = async (deal: DealItem, isoDate: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -160,6 +304,44 @@ export default function DealsScreen() {
           </Text>
         </View>
       </View>
+
+      {/* Departure City Pills */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterRow}
+      >
+        {originChips.map((code) => {
+          const active = originFilter === code;
+          const label = code === 'ALL' ? '全国出发' : `${getAirportCity(code)}出发`;
+          return (
+            <Pressable
+              key={code}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setOriginFilter(code);
+              }}
+              style={[
+                styles.catPill,
+                {
+                  backgroundColor: active ? palette.text : palette.surface,
+                  borderColor: active ? palette.text : palette.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.catText,
+                  { color: active ? palette.bg : palette.textSecondary },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {/* Category Filter Pills */}
       <ScrollView
