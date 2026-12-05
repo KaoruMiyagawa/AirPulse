@@ -47,6 +47,7 @@ interface RouteStripCardProps {
   onToggleRoundTrip: (next: boolean) => void;
   onChangeReturnDate: (iso: string) => void;
   onWatchLowest: (offer: TripOffer) => void;
+  onOpenDateCalendar?: () => void;
 }
 
 export function RouteStripCard({
@@ -66,6 +67,7 @@ export function RouteStripCard({
   onToggleRoundTrip,
   onChangeReturnDate,
   onWatchLowest,
+  onOpenDateCalendar,
 }: RouteStripCardProps) {
   const { palette } = useTheme();
   const [pickerTarget, setPickerTarget] = useState<'origin' | 'destination' | 'date' | 'returnDate' | null>(null);
@@ -198,7 +200,11 @@ export function RouteStripCard({
             <Pressable
               onPress={() => {
                 Haptics.selectionAsync();
-                setPickerTarget('date');
+                if (onOpenDateCalendar) {
+                  onOpenDateCalendar();
+                } else {
+                  setPickerTarget('date');
+                }
               }}
               style={[styles.datePill, { backgroundColor: palette.surfaceMuted }]}
             >

@@ -12,10 +12,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { TransportType, TripOffer } from '../../src/api/types';
+import { AirVsRailCard } from '../../src/components/AirVsRailCard';
 import { AirlineCapsules } from '../../src/components/AirlineCapsules';
 import { BookingSheet, BookingTarget } from '../../src/components/BookingSheet';
 import { DatePriceStrip } from '../../src/components/DatePriceStrip';
 import { OfferCard } from '../../src/components/OfferCard';
+import { PriceHeatmapSheet } from '../../src/components/PriceHeatmapSheet';
 import { RADAR_TRIGGER_THRESHOLD, RadarScanner } from '../../src/components/RadarScanner';
 import { RouteStripCard } from '../../src/components/RouteStripCard';
 import { TrainTypeCapsules } from '../../src/components/TrainTypeCapsules';
@@ -25,16 +27,25 @@ import { useAppStore } from '../../src/store/AppStore';
 import { SPRING_SETTLE } from '../../src/theme/motion';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { cardShadow } from '../../src/theme/tokens';
+import { computeAirRailComparison, toRailCityCode } from '../../src/utils/airVsRail';
 
 export default function RadarScreen() {
   const { palette, isDark, toggleLightDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isBackendOnline, searchFlights, addWatch, defaultOrigin } = useAppStore();
+  const {
+    isBackendOnline,
+    searchFlights,
+    addWatch,
+    defaultOrigin,
+    radarRouteRequest,
+    clearRadarRouteRequest,
+  } = useAppStore();
 
   const [transportType, setTransportType] = useState<TransportType>('flight');
   const [origin, setOrigin] = useState(defaultOrigin);
   const [destination, setDestination] = useState(() => (defaultOrigin === 'TYO' ? 'SHA' : 'TYO'));
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const lastFlightRoute = useRef({
     origin: defaultOrigin,
     destination: defaultOrigin === 'TYO' ? 'SHA' : 'TYO',
@@ -75,13 +86,32 @@ export default function RadarScreen() {
   const activeSeat = SEAT_CLASSES.find((s) => s.key === seatClass) ?? SEAT_CLASSES[0];
   const tripMultiplier = (isRoundTrip ? (isTrain ? 2.0 : 1.88) : 1) * (isTrain ? activeSeat.multiplier : 1);
 
+  useEffect(() => {
+    if (!radarRouteRequest) return;
+    setTransportType(radarRouteRequest.transportType);
+    setOrigin(radarRouteRequest.origin);
+    setDestination(radarRouteRequest.destination);
+    setDate(radarRouteRequest.date);
+    setSelectedCarriers([]);
+    clearRadarRouteRequest();
+  }, [radarRouteRequest, clearRadarRouteRequest]);
+
+  const airRailComparison = useMemo(
+    () => computeAirRailComparison(origin, destination, date, isRoundTrip),
+    [origin, destination, date, isRoundTrip]
+  );
+
   const handleSwitchTransport = (next: TransportType) => {
     if (next === transportType) return;
     Haptics.selectionAsync();
     if (next === 'train') {
       lastFlightRoute.current = { origin, destination };
-      const validRail = RAIL_STATION_MAP[origin] && RAIL_STATION_MAP[destination];
-      if (!validRail) {
+      const mappedOrigin = toRailCityCode(origin);
+      const mappedDest = toRailCityCode(destination);
+      if (mappedOrigin && mappedDest && mappedOrigin !== mappedDest) {
+        setOrigin(mappedOrigin);
+        setDestination(mappedDest);
+      } else {
         setOrigin(lastTrainRoute.current.origin);
         setDestination(lastTrainRoute.current.destination);
       }
@@ -339,9 +369,19 @@ export default function RadarScreen() {
             onToggleRoundTrip={setIsRoundTrip}
             onChangeReturnDate={setReturnDate}
             onWatchLowest={handlePinWatch}
+            onOpenDateCalendar={() => setCalendarOpen(true)}
           />
 
-          {/* 5-Day Low-Price Calendar Strip */}
+          {/* Air vs Rail Side-by-Side Comparison Card (auto-shown on domestic rail corridors) */}
+          {airRailComparison && (
+            <AirVsRailCard
+              comparison={airRailComparison}
+              activeMode={transportType}
+              onSwitchMode={handleSwitchTransport}
+            />
+          )}
+
+          {/* 5-Day Low-Price Calendar Strip + 35-Day Heatmap Trigger */}
           <View style={styles.stripWrap}>
             <DatePriceStrip
               transportType={transportType}
@@ -351,6 +391,7 @@ export default function RadarScreen() {
               airlines={selectedCarriers}
               tripMultiplier={tripMultiplier}
               onSelectDate={handleChangeDate}
+              onOpenCalendar={() => setCalendarOpen(true)}
             />
           </View>
 
@@ -507,6 +548,18 @@ export default function RadarScreen() {
       </GestureDetector>
 
       <BookingSheet target={bookingTarget} onClose={() => setBookingTarget(null)} />
+
+      <PriceHeatmapSheet
+        visible={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+        transportType={transportType}
+        origin={origin}
+        destination={destination}
+        selectedDate={date}
+        airlines={selectedCarriers}
+        tripMultiplier={tripMultiplier}
+        onSelectDate={handleChangeDate}
+      />
     </SafeAreaView>
   );
 }

@@ -22,6 +22,7 @@ interface DatePriceStripProps {
   airlines: string[];
   tripMultiplier: number;
   onSelectDate: (iso: string) => void;
+  onOpenCalendar?: () => void;
 }
 
 export function DatePriceStrip({
@@ -32,6 +33,7 @@ export function DatePriceStrip({
   airlines,
   tripMultiplier,
   onSelectDate,
+  onOpenCalendar,
 }: DatePriceStripProps) {
   const { palette } = useTheme();
 
@@ -138,6 +140,22 @@ export function DatePriceStrip({
       <Pressable onPress={() => stepDay(1)} hitSlop={8} style={styles.navBtn}>
         <Ionicons name="chevron-forward" size={14} color={palette.textSecondary} />
       </Pressable>
+
+      {onOpenCalendar && (
+        <Pressable
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onOpenCalendar();
+          }}
+          style={[
+            styles.calendarBtn,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Ionicons name="calendar-outline" size={13} color={palette.radarArc} />
+          <Text style={[styles.calendarText, { color: palette.textSecondary }]}>月历</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -150,7 +168,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   navBtn: {
-    width: 22,
+    width: 20,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
@@ -158,7 +176,7 @@ const styles = StyleSheet.create({
   cellsRow: {
     flex: 1,
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
   },
   cell: {
     flex: 1,
@@ -169,12 +187,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '600',
   },
   priceText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     marginTop: 3,
+  },
+  calendarBtn: {
+    marginLeft: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  calendarText: {
+    fontSize: 9.5,
+    fontWeight: '700',
   },
 });

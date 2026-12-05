@@ -8,7 +8,7 @@ import {
   generate30DayHistory,
   generateFallbackSearch,
 } from '../api/mockData';
-import { EnrichedWatch, SearchQuery, SearchResult, Watch, WatchRule } from '../api/types';
+import { EnrichedWatch, SearchQuery, SearchResult, TransportType, Watch, WatchRule } from '../api/types';
 import { acquireExpoPushToken } from '../services/notifications';
 
 const KEY_BASE_URL = 'airpulse.baseUrl';
@@ -22,6 +22,13 @@ const KEY_QUIET_PRESET = 'airpulse.quietHoursPreset';
 
 export type AlertStrategy = 'target_and_low' | 'target_only';
 export type QuietHoursPreset = '23:00-07:30' | '22:00-08:00' | '00:00-07:00';
+
+export interface RadarRouteRequest {
+  transportType: TransportType;
+  origin: string;
+  destination: string;
+  date: string;
+}
 
 function generateUuidV4(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -63,6 +70,9 @@ interface AppStoreValue {
     clarification?: string[];
     fromDemo: boolean;
   }>;
+  radarRouteRequest: RadarRouteRequest | null;
+  requestRadarRoute: (req: RadarRouteRequest) => void;
+  clearRadarRouteRequest: () => void;
 }
 
 const AppStoreContext = createContext<AppStoreValue | null>(null);
@@ -103,6 +113,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [pushStatusNote, setPushStatusNote] = useState<string | null>(null);
   const [isBackendOnline, setIsBackendOnline] = useState(false);
   const [watches, setWatches] = useState<EnrichedWatch[]>(() => createInitialDemoWatches());
+  const [radarRouteRequest, setRadarRouteRequest] = useState<RadarRouteRequest | null>(null);
+
+  const requestRadarRoute = useCallback((req: RadarRouteRequest) => {
+    setRadarRouteRequest(req);
+  }, []);
+
+  const clearRadarRouteRequest = useCallback(() => {
+    setRadarRouteRequest(null);
+  }, []);
 
   const syncPushToken = useCallback(async () => {
     const outcome = await acquireExpoPushToken();
@@ -443,6 +462,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         removeWatch,
         rescanWatch,
         parseAndCreateWatch,
+        radarRouteRequest,
+        requestRadarRoute,
+        clearRadarRouteRequest,
       }}
     >
       {children}

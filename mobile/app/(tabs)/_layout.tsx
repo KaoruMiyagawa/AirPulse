@@ -251,26 +251,26 @@ function LiquidGlassTabBar({ state, onOpenAgent }: FloatingTabBarProps) {
 
 export default function TabsLayout() {
   const [agentOpen, setAgentOpen] = useState(false);
-  const { parseAndCreateWatch } = useAppStore();
+  const { parseAndCreateWatch, addWatch, defaultOrigin, requestRadarRoute } = useAppStore();
   const router = useRouter();
 
-  const handleAgentPrompt = async (prompt: string): Promise<string | null> => {
+  const handleCreateWatchFromPrompt = async (prompt: string) => {
     const res = await parseAndCreateWatch(prompt);
     if (res.clarification) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      return `需要补充：${res.clarification.join('、')}`;
+      return { text: `需要补充：${res.clarification.join('、')}`, created: false };
     }
     if (res.watch) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const q = res.watch.query;
-      const targetTxt = res.watch.target_price ? `目标 ≤ ¥${res.watch.target_price}` : '智能低价提醒';
-      setTimeout(() => {
-        setAgentOpen(false);
-        router.navigate('/boarding');
-      }, 950);
-      return `已生成监控登机牌：${q.origin} → ${q.destination} (${q.date}) · ${targetTxt}`;
+      return {
+        text: `已为你生成 30 分钟后台蹲守登机牌：`,
+        routeLabel: `${q.origin} → ${q.destination} (${q.date})`,
+        targetPrice: res.watch.target_price,
+        created: true,
+      };
     }
-    return null;
+    return { text: '未能解析该监控需求，可以换个说法试试。', created: false };
   };
 
   return (
@@ -293,7 +293,30 @@ export default function TabsLayout() {
       <AgentModal
         visible={agentOpen}
         onClose={() => setAgentOpen(false)}
-        onSubmitPrompt={handleAgentPrompt}
+        defaultOrigin={defaultOrigin}
+        onCreateWatchFromPrompt={handleCreateWatchFromPrompt}
+        onQuickWatchOffer={async (offer) => {
+          await addWatch({
+            query: {
+              transport_type: offer.transportType,
+              origin: offer.origin,
+              destination: offer.destination,
+              date: offer.date,
+              airlines: [offer.carrierCode],
+            },
+            target_price: Math.max(200, offer.price - 40),
+            active: true,
+          });
+        }}
+        onJumpToRadar={(params) => {
+          requestRadarRoute(params);
+          setAgentOpen(false);
+          router.navigate('/');
+        }}
+        onJumpToBoarding={() => {
+          setAgentOpen(false);
+          router.navigate('/boarding');
+        }}
       />
     </>
   );
